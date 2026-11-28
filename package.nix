@@ -2,9 +2,12 @@
   lib,
   stdenvNoCC,
   fetchurl,
-  # Rex server baked into the page. Left null, the page only works with
+  # Rex server baked into the page. Left null, the page needs
   # ?server=https://rex-yourhost.ts.net, which is enough for `nix build`.
   serverUrl ? null,
+  # Extra @font-face files, for a font that cannot ship here (Comic Code is
+  # commercial). Copied over the ones in web/fonts.
+  fontsDir ? null,
 }:
 
 # The page and libghostty's WASM build, ready to serve as static files.
@@ -38,6 +41,16 @@ stdenvNoCC.mkDerivation {
 
     cp -r . $out/
 
+    # Bake the host's Rex server into the page: the client reads it from
+    # window.REX_SERVER. A page whose placeholder survived would point at no
+    # server, and the browser cannot see that until someone opens it.
+    substituteInPlace $out/index.html \
+      --replace "@REX_SERVER@" ${lib.escapeShellArg (if serverUrl == null then "" else serverUrl)}
+    if grep -q "@REX_SERVER@" $out/index.html; then
+      echo "ghostty-web: @REX_SERVER@ left in index.html"
+      exit 1
+    fi
+
     # The glue imports this shim by name, so a dist file that is left behind
     # fails in the browser and nowhere else.
     ls $out/vendor/__vite-browser-external-*.js > /dev/null 2>&1 || {
@@ -45,10 +58,10 @@ stdenvNoCC.mkDerivation {
       exit 1;
     }
 
-    # Bake the server into the page; the checkout's config.js stays a template.
-    echo 'export const SERVER = ${builtins.toJSON serverUrl};' > $out/config.js
-
     runHook postInstall
+  ''
+  + lib.optionalString (fontsDir != null) ''
+    cp ${fontsDir}/*.woff2 $out/fonts/
   '';
 
   meta = {

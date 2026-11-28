@@ -31,10 +31,23 @@ in
     package = mkOption {
       type = types.package;
       readOnly = true;
-      default = pkgs.callPackage ./package.nix { serverUrl = cfg.serverUrl; };
+      default = pkgs.callPackage ./package.nix {
+        inherit (cfg) serverUrl fonts;
+      };
       description = ''
         The static site, for hosts that serve it some other way than a Tailscale
         Service.
+      '';
+    };
+
+    fonts = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = lib.literalExpression "./ghostty-web-fonts";
+      description = ''
+        Directory of extra `.woff2` fonts copied over `web/fonts`, for a font
+        that cannot ship in the repo (Comic Code is commercial). The page's font
+        stack ends in `monospace`, so leaving it null only changes the look.
       '';
     };
 

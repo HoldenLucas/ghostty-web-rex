@@ -1,7 +1,7 @@
 // Prove a Rex server can feed a browser terminal: control WebSocket, then a
 // terminal data stream. Run against a session that has a shell in it:
 //
-//   REX_ENDPOINT=https://rex-yourhost.ts.net node probe.mjs 'session:<uuid>' > stream.bin
+//   node probe.mjs 'session:<uuid>' > stream.bin
 //
 // The stream should start with Ghostty's binary snapshot and then carry the
 // program's raw VT output. The protocol is documented by the server itself at

@@ -27,6 +27,9 @@ const DATA_WELCOME = 0x81;
 // 1 type byte, a 16-byte reconnect token, 3 zero bytes, the keepalive in a u32.
 const WELCOME_NONCE_OFFSET = 24;
 const CLOSE_NORMAL = 1000;
+const CLOSE_KEEPALIVE = 1001; // the server stopped hearing pings, as when a tab leaves
+const CLOSE_BLOCK_CLOSED = 4000; // the block ended; the doc says do not reconnect
+const CLOSED_STREAM_CODES = new Set([CLOSE_NORMAL, CLOSE_KEEPALIVE, CLOSE_BLOCK_CLOSED]);
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 
 const CONTROL_CLOSE = 'control closed';
@@ -43,10 +46,12 @@ export class RexClient {
   #handlers;
 
   /**
-   * @param {string} endpoint The server, such as https://rex-rpi5.example.ts.net.
+   * @param {string} endpoint The server, such as https://rex-yourhost.example.ts.net.
    * @param {object} handlers
    * @param {(vt: Uint8Array) => void} handlers.onVt Bytes to write to a terminal.
    * @param {(size: {cols: number, rows: number}) => void} handlers.onResize
+   * @param {(event: object) => void} [handlers.onEvent] Server events, so the page
+   *   can follow changes another client made.
    * @param {() => void} [handlers.onExit] The terminal's program exited.
    * @param {(error: Error) => void} [handlers.onError]
    */
@@ -84,6 +89,7 @@ export class RexClient {
         const message = JSON.parse(data);
         if (message.type === 'welcome') resolve(this);
         else if (message.type === 'response') this.#settle(message);
+        else if (message.type === 'event') this.#handlers.onEvent?.(message.payload);
       };
       this.#socket.onclose = ({ code, reason }) =>
         reject(new Error(`${CONTROL_CLOSE} ${code} ${reason}`));
@@ -115,8 +121,8 @@ export class RexClient {
     });
   }
 
-  // Attach to a session and take the ticket for its focused terminal in the same
-  // call, so nothing can change in between. A server with no sessions gets one
+  // Attach to a session, taking a ticket for its focused terminal in the same
+  // call so nothing can change in between. A server with no sessions gets one
   // with a shell in it, so opening the page always lands in a terminal.
   async attach(preferredSessionId) {
     let bootstrap = await this.#bootstrap(preferredSessionId);
@@ -132,15 +138,22 @@ export class RexClient {
     // bootstrap answers a session it was told to attach in attached_sessions and
     // one it chose in selected_session; both carry the same view.
     const view = viewOf(bootstrap);
-    const active =
-      view?.windows?.find((candidate) => candidate.window_id === view.active_window_id) ??
-      view?.windows?.[0];
     this.#sessionId = view?.session_id;
-    this.#blockId = active?.focused_block_id;
+    this.#blockId = activeBlockOf(view);
 
     const ticket = bootstrap.data_tickets?.find((entry) => entry.block_id === this.#blockId)?.ticket;
     if (!ticket) throw new Error('the session has no terminal to attach to');
     return { sessionId: this.#sessionId, blockId: this.#blockId, ticket };
+  }
+
+  // A ticket for a block's stream, which must belong to the attached session.
+  ticket(blockId) {
+    return this.call('data.connect', {
+      session_id: this.#sessionId,
+      block_id: blockId,
+      data_ref_id: 'terminal',
+      subprotocol: DATA_PROTOCOL,
+    });
   }
 
   #bootstrap(preferredSessionId) {
@@ -155,10 +168,58 @@ export class RexClient {
     });
   }
 
+  // The session's tabs and which one is showing. A window is a tab.
+  view() {
+    return this.call('session.view', { session_id: this.#sessionId });
+  }
+
+  focusWindow(windowId) {
+    return this.call('session.focus_window', { session_id: this.#sessionId, window_id: windowId });
+  }
+
+  // A tab the page made. It becomes the active window, so the caller can follow
+  // it with openBlockStream once the view is read again.
+  newWindow(windowLabel) {
+    return this.call('session.new_window', {
+      session_id: this.#sessionId,
+      layout: { block: { flavor: `${TERMINAL_CREATOR}.shell` } },
+      ...(windowLabel ? { window_label: windowLabel } : {}),
+    });
+  }
+
+  closeWindow(windowId) {
+    return this.call('session.close_window', {
+      session_id: this.#sessionId,
+      window_id: windowId,
+      undoable: true, // a person closed it, so client.undo_close can bring it back
+    });
+  }
+
+  // Take the ticket that opens a block's stream on this connection, which must
+  // be attached to the session that holds it. The block becomes the one that
+  // key, paste, resize and screen act on.
+  async select(blockId) {
+    this.#blockId = blockId;
+    const { ticket } = await this.ticket(blockId);
+    return ticket;
+  }
+
   // Everything on the screen so far, as VT the terminal can apply. This stands
   // in for the stream's snapshot, which only a snapshot decoder can read.
   screen(extra = {}) {
     return this.terminal('format', { format: 'vt', extra_cursor: true, extra_modes: true, ...extra });
+  }
+
+  // Show one block without restoring its screen, for a caller that does not draw.
+  async openBlockStream(blockId) {
+    this.stopStream();
+    return this.openStream(await this.select(blockId));
+  }
+
+  // Ending a stream with a normal close tells the server to keep nothing back.
+  stopStream() {
+    this.#stream?.close(CLOSE_NORMAL);
+    this.#stream = undefined;
   }
 
   // Open the data connection and feed its VT to onVt until the stream ends.
@@ -215,8 +276,10 @@ export class RexClient {
       };
 
       socket.onclose = ({ code, reason }) => {
+        // A stream that ends is the normal end of a tab, so only a code the doc
+        // calls a failure is worth reporting.
         const error = new Error(`${STREAM_CLOSE} ${code} ${reason}`);
-        if (code === CLOSE_NORMAL) resolve();
+        if (CLOSED_STREAM_CODES.has(code)) resolve();
         else {
           this.#handlers.onError?.(error);
           reject(error);
@@ -252,6 +315,14 @@ export class RexClient {
     this.#socket?.close(CLOSE_NORMAL);
   }
 }
+
+// The block that has focus in the session's active window.
+const activeBlockOf = (view) => {
+  const active =
+    view?.windows?.find((candidate) => candidate.window_id === view.active_window_id) ??
+    view?.windows?.[0];
+  return active?.focused_block_id;
+};
 
 // The session that bootstrap answered with, whether it was named or chosen.
 const viewOf = (bootstrap) =>

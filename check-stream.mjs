@@ -1,8 +1,8 @@
 // End-to-end check without a browser: attach to a Rex session, render it with
 // ghostty-web, and compare what the page would show with what Rex reports.
 //
-//   REX_ENDPOINT=https://rex-yourhost.ts.net node check-stream.mjs
-//   REX_ENDPOINT=... node check-stream.mjs 'session:x'  # a specific one
+//   node check-stream.mjs              # the only session on the server
+//   node check-stream.mjs 'session:x'  # a specific one
 //
 // Needs ghostty-web's files in web/vendor (the Nix package installs them):
 //   npm pack ghostty-web && tar xzf ghostty-web-*.tgz
@@ -42,7 +42,18 @@ const rex = new RexClient(ENDPOINT, {
 });
 
 await rex.connect();
-const { sessionId, blockId, ticket } = await rex.attach(process.argv[2]);
+// Never drive a session someone else is using: make one for this check, unless
+// the caller names one. Either way the check removes the one it made.
+// the caller names one.
+const ownSessionId =
+  process.argv[2] ??
+  (
+    await rex.call("session.create", {
+      label: "check",
+      initial_windows: [{ layout: { block: { flavor: "com.superlogical.terminal.shell" } } }],
+    })
+  ).session_id;
+const { sessionId, blockId, ticket } = await rex.attach(ownSessionId);
 
 const { content } = await rex.screen({ extra_palette: true, extra_keyboard: true });
 terminal.write(content);
@@ -51,8 +62,6 @@ terminal.write(content);
 // have on screen at that point, not about waiting for the program to exit.
 const streaming = rex.openStream(ticket);
 await Promise.race([streaming, new Promise((resolve) => setTimeout(resolve, SETTLE_MS))]);
-rex.close();
-
 const lines = [];
 for (let row = 0; row < terminal.rows; row += 1) {
   const cells = terminal.getLine(row) ?? [];
@@ -78,5 +87,9 @@ const captured = execFileSync('rex', ['capture', '-b', blockId, '--trim'], {
 const shown = lines.filter(Boolean);
 assert.deepEqual(shown.slice(-5), captured.slice(-5));
 assert.ok(!shown.join('\n').includes('rex1;'), 'no Rex message leaked into the screen');
+
+// The capture above needs the session alive, so it goes last.
+if (!process.argv[2]) await rex.call("session.destroy", { session_id: ownSessionId }).catch(() => {});
+rex.close();
 
 console.log(`\nmatch: ${sessionId} ${blockId}`);

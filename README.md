@@ -47,6 +47,9 @@ the page's origin to the Rex server by hand.
 
 `?server=https://rex-other.example.ts.net` overrides `serverUrl` for that page,
 so a single deployment can reach every Rex server whose origin pattern allows it.
+A page built without a `serverUrl` needs it: `index.html` ships the placeholder
+`@REX_SERVER@`, which the package replaces, and an empty one leaves the page with
+no server to talk to.
 
 ## How the bytes flow
 
@@ -56,14 +59,20 @@ so a single deployment can reach every Rex server whose origin pattern allows it
 | `web/rex-apc.mjs` | Splits Rex's `ESC _ rex1;<nonce>;<json> ESC \` messages out of the stream and returns plain VT. |
 | `web/snapshot.mjs` | Measures the Ghostty snapshot that opens the stream, so it can be skipped. |
 | `web/keys.mjs` | `KeyboardEvent` → the key event Rex wants. |
-| `web/client.js` | The page: libghostty WASM, canvas, keyboard, one status dot. |
-| `web/config.js` | The server the page talks to; the Nix package writes it. |
+| `web/follow.mjs` | Which tab is showing: clear, restore, stream. No DOM. |
+| `web/tabs.mjs` | The tab bar under the terminal. |
+| `web/ghostty.mjs` | Loads libghostty's WASM and measures the cell. |
+| `web/theme.mjs` | The colours the canvas draws with. |
+| `web/client.js` | The page: canvas, keyboard, one status dot. |
 
-Two things are worth knowing:
+Worth knowing:
 
 - The stream opens with a **binary** snapshot, not VT. Without a snapshot decoder
   the page restores the screen with `com.superlogical.terminal.format --format=vt`
   and drops the snapshot instead.
+- A stream that ends (`1000`, `1001`, `4000`) is a tab ending, not an error.
+- The screen redraw asks for no palette: it arrives as OSC 4, which ghostty-web
+  refuses, and its own theme is what draws anyway.
 - **Keys go to Rex**, not to libghostty: `client.key` carries what the browser
   reported, and the server's key bindings and encoders stay in charge.
 
@@ -73,15 +82,30 @@ Read the protocol from a server before changing any of this:
 curl -s https://rex-yourhost.example.ts.net/llms.txt > rexproto.md
 ```
 
+## Fonts
+
+`web/fonts` ships Symbols Nerd Font Mono (OFL) for the powerline and nerd icons
+the default stack lacks. Point `services.ghostty-web-rex.fonts` at a directory of
+`.woff2` files to add a font that cannot ship here, such as Comic Code, which is
+commercial and licensed per user. The face list in `web/client.js` ends in
+`monospace`, so leaving it out only changes the look.
+
+The renderer measures one character cell when the terminal opens, so `client.js`
+waits for the faces before it starts.
+
 ## Checks
 
 ```sh
 node check-apc.mjs      # stream framing, no server needed
 node check-keys.mjs     # key mapping, no server needed
+node check-osc.mjs      # palette handling, no server needed
+node check-tabs.mjs     # live: the tab bar matches the session
+node check-follow.mjs   # live: closing the last tab clears its screen
 REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs
 ```
 
-`check-stream.mjs` needs ghostty-web's files, which the Nix package installs:
+The live ones need a server in `REX_ENDPOINT`. `check-stream.mjs` also needs
+ghostty-web's files, which the Nix package installs:
 
 ```sh
 npm pack ghostty-web && tar xzf ghostty-web-*.tgz

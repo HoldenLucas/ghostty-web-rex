@@ -4,19 +4,147 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rex terminal</title>
+    <link rel="icon" href="data:," />
     <style>
+      /* Comic Code is a commercial font, licensed per user. The repo is private
+         and the page is served on the tailnet, so the files stay on devices the
+         licence covers. Converted from the OTFs in the Windows font folder:
+         woff2_compress ComicCode-Regular.otf. */
+      @font-face {
+        font-family: 'Comic Code';
+        src: url('./fonts/ComicCode-Regular.woff2') format('woff2');
+        font-weight: 400;
+        font-style: normal;
+        /* The renderer measures one cell when the terminal opens, so a late font
+           would give every cell the fallback's width. */
+        font-display: block;
+      }
+
+      @font-face {
+        font-family: 'Comic Code';
+        src: url('./fonts/ComicCode-Bold.woff2') format('woff2');
+        font-weight: 700;
+        font-style: normal;
+        font-display: block;
+      }
+
+      @font-face {
+        font-family: 'Comic Code';
+        src: url('./fonts/ComicCode-Italic.woff2') format('woff2');
+        font-weight: 400;
+        font-style: italic;
+        font-display: block;
+      }
+
+      /* The icons WezTerm and ghostty fall back to on the desktop
+         (Symbols Nerd Font Mono, see dotfiles/wezterm.lua). Comic Code has no
+         powerline or nerd glyphs, so the cells that hold them come from here.
+         Shipped for the same reason as Comic Code: every device on the tailnet
+         then draws the same icons instead of relying on the one it installed. */
+      @font-face {
+        font-family: 'Symbols Nerd Font Mono';
+        src: url('./fonts/SymbolsNerdFontMono-Regular.woff2') format('woff2');
+        font-weight: 400;
+        font-style: normal;
+        /* An icon is one em wide here and 0.62 em in Comic Code (620 of 1000
+           units), so at full size it spills past its cell: cut off at the edge of
+           the canvas and over the text beside it. A terminal scales a fallback
+           glyph into the cell; a browser does not, so the face declares it. */
+        size-adjust: 62%;
+        /* Block, like Comic Code: a fallback that arrives late leaves tofu in
+           the first prompt, and the faces are small enough to wait for. */
+        font-display: block;
+      }
+
       /* The terminal is the page: no chrome to steal rows from it. */
       html,
       body {
         height: 100%;
         margin: 0;
         overflow: hidden;
-        background: #1e1e1e;
+        background: #feffff;
+      }
+
+      /* One column: the tabs take their height, the terminal takes the rest. */
+      body {
+        display: flex;
+        flex-direction: column;
+      }
+
+      #tabs {
+        display: flex;
+        align-items: stretch;
+        gap: 2px;
+        flex: 0 0 auto;
+        padding: 4px 4px 0;
+        background: #ececec;
+        font: 12px/1.6 system-ui, sans-serif;
+        user-select: none;
+      }
+
+      .tab {
+        display: flex;
+        align-items: center;
+        max-width: 16rem;
+        border-radius: 4px 4px 0 0;
+        background: #ececec;
+        color: #86868b;
+      }
+
+      .tab[data-active='true'] {
+        background: #feffff;
+        color: #1a1a1a;
+      }
+
+      .tab-label,
+      .tab-close,
+      .tab-create {
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        padding: 0;
+      }
+
+      .tab-label {
+        padding: 2px 0 2px 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .tab-close {
+        padding: 2px 8px 2px 6px;
+        opacity: 0;
+      }
+
+      /* The close button stays out of the way until the tab is under the
+         pointer, so a bar of tabs reads as labels, not buttons. */
+      .tab:hover .tab-close,
+      .tab[data-active='true'] .tab-close {
+        opacity: 0.6;
+      }
+
+      .tab-close:hover {
+        opacity: 1;
+      }
+
+      .tab-create {
+        padding: 2px 10px;
+        border-radius: 4px 4px 0 0;
+        color: #86868b;
+      }
+
+      .tab-create:hover {
+        background: #d9d9dd;
+        color: #1a1a1a;
       }
 
       #terminal {
+        flex: 1 1 auto;
+        min-height: 0;
         width: 100%;
-        height: 100dvh;
       }
 
       /* Connection state survives as one dot in the corner. */
@@ -29,22 +157,30 @@
         height: 8px;
         border-radius: 50%;
         font: 0/0 a; /* the text is for screen readers and the console only */
-        background: #8a8a8a;
+        background: #98989d;
         opacity: 0.7;
       }
 
+      /* The status colours are the theme's own, so a dot cannot clash with what
+         the terminal draws. */
       #status[data-state="up"] {
-        background: #b5bd68;
+        background: #26a439;
       }
 
       #status[data-state="down"] {
-        background: #cc6666;
+        background: #cc372e;
       }
     </style>
   </head>
   <body>
+    <div id="tabs"></div>
     <div id="terminal"></div>
     <div id="status" data-state="busy">loading</div>
+    <!-- The Rex server this copy drives. package.nix fills in the host's own
+         serverUrl; the value below is the default, the Pi's. -->
+    <script>
+      window.REX_SERVER = '@REX_SERVER@';
+    </script>
     <script type="module" src="./client.js"></script>
   </body>
 </html>
