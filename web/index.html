@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rex terminal</title>
+    <style>
+      /* The terminal is the page: no chrome to steal rows from it. */
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #1e1e1e;
+      }
+
+      #terminal {
+        width: 100%;
+        height: 100dvh;
+      }
+
+      /* Connection state survives as one dot in the corner. */
+      #status {
+        position: fixed;
+        top: 6px;
+        right: 8px;
+        z-index: 2;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        font: 0/0 a; /* the text is for screen readers and the console only */
+        background: #8a8a8a;
+        opacity: 0.7;
+      }
+
+      #status[data-state="up"] {
+        background: #b5bd68;
+      }
+
+      #status[data-state="down"] {
+        background: #cc6666;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="terminal"></div>
+    <div id="status" data-state="busy">loading</div>
+    <script type="module" src="./client.js"></script>
+  </body>
+</html>

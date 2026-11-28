@@ -1,0 +1,5 @@
+# ghostty-web's WASM build and its JS glue, installed by the Nix package.
+web/vendor/
+
+# nix build
+/result
