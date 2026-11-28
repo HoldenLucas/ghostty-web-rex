@@ -32,7 +32,8 @@ in
       type = types.package;
       readOnly = true;
       default = pkgs.callPackage ./package.nix {
-        inherit (cfg) serverUrl fonts;
+        serverUrl = cfg.serverUrl;
+        fontsDir = cfg.fonts;
       };
       description = ''
         The static site, for hosts that serve it some other way than a Tailscale
