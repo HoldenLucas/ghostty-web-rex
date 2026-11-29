@@ -66,6 +66,9 @@ const fakeRex = () => {
     },
     resize: async (cols, rows, blockId) => rex.resizes.push([blockId, cols, rows]),
     ownBlocks: async (blockIds) => rex.owned.push(blockIds),
+    // Output the stream carries as soon as its snapshot has passed, before the
+    // page has read the screen.
+    early: new Map(),
     streamBlock: (ticket, handlers) => {
       let end;
       const stream = { ticket, handlers, closed: false, done: new Promise((resolve) => (end = resolve)) };
@@ -75,6 +78,11 @@ const fakeRex = () => {
         end();
       };
       rex.streams.push(stream);
+      queueMicrotask(() => {
+        handlers.onLive?.();
+        const blockId = ticket.replace('ticket-', '');
+        if (rex.early.has(blockId)) handlers.onVt(rex.early.get(blockId));
+      });
       return stream;
     },
   };
@@ -135,6 +143,28 @@ const setup = () => {
 
 const streamsOf = (rex, blockId) => rex.streams.filter(({ ticket }) => ticket === `ticket-${blockId}`);
 
+// The stream opens before the screen is read, so a prompt printed while the page
+// sets the pane up is in one or the other. Output that came before the screen
+// is in the screen and is not written twice; what follows it is written. The
+// block is sized to what the pane fits, whatever the stream said.
+{
+  const { rex, follow, panes } = setup();
+  rex.current = viewOf([['block:a', TERMINAL]], 'block:a');
+  rex.early.set('block:a', 'early-output');
+  rex.screen = async (extra, blockId) => {
+    assert.equal(streamsOf(rex, blockId).length, 1, 'the stream is open before the screen is read');
+    return { content: `screen-${blockId}` };
+  };
+
+  await follow();
+  streamsOf(rex, 'block:a')[0].handlers.onResize({ cols: 10, rows: 5 });
+  streamsOf(rex, 'block:a')[0].handlers.onVt('late-output');
+
+  const written = panes().get('block:a').terminal.written;
+  assert.deepEqual(written.slice(1), ['screen-block:a', 'late-output'], 'the screen, then only what came after it');
+  assert.deepEqual(rex.resizes, [['block:a', FITTED.cols, FITTED.rows]], 'the block is sized to the pane');
+}
+
 // A pane that fails to open is dropped, not left blank, and the next follow
 // tries it again. The follow itself still succeeds.
 {
@@ -148,7 +178,7 @@ const streamsOf = (rex, blockId) => rex.streams.filter(({ ticket }) => ticket ==
 
   await follow();
   assert.deepEqual([...panes().keys()].sort(), ['block:a', 'block:b'], 'the next follow opens it again');
-  assert.equal(streamsOf(rex, 'block:b').length, 1, 'and streams it');
+  assert.equal(streamsOf(rex, 'block:b').filter(({ closed }) => !closed).length, 1, 'and streams it, once');
 }
 
 // A block that is not a terminal gets no terminal pane and no ticket.
