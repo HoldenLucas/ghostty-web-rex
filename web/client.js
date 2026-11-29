@@ -19,6 +19,12 @@ import { TERMINAL_THEME } from './theme.mjs';
 const DEFAULT_SERVER = window.REX_SERVER || null;
 const ENDPOINT = new URLSearchParams(window.location.search).get('server') ?? DEFAULT_SERVER;
 
+// The tab bar and status dot draw in the terminal's colours (index.html's :root).
+const CHROME_COLOURS = ['background', 'foreground', 'white', 'green', 'red'];
+for (const name of CHROME_COLOURS) {
+  document.documentElement.style.setProperty(`--${name}`, TERMINAL_THEME[name]);
+}
+
 // Switching tabs arrives as a burst of events; one redraw is enough for all of
 // them.
 const REFRESH_DELAY_MS = 50;

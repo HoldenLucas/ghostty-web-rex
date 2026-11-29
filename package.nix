@@ -8,6 +8,9 @@
   # Extra @font-face files, for a font that cannot ship here (Comic Code is
   # commercial). Copied over the ones in web/fonts.
   fontsDir ? null,
+  # Colours merged over web/theme-default.mjs, in ghostty-web's ITheme keys
+  # (background, foreground, cursor, red, brightRed, ...).
+  theme ? { },
 }:
 
 # The page and libghostty's WASM build, ready to serve as static files.
@@ -62,6 +65,12 @@ stdenvNoCC.mkDerivation {
   ''
   + lib.optionalString (fontsDir != null) ''
     cp ${fontsDir}/*.woff2 $out/fonts/
+  ''
+  + lib.optionalString (theme != { }) ''
+    cat > $out/theme.mjs <<'EOF'
+    import { TERMINAL_THEME as DEFAULT_THEME } from './theme-default.mjs';
+    export const TERMINAL_THEME = { ...DEFAULT_THEME, ...${builtins.toJSON theme} };
+    EOF
   '';
 
   meta = {

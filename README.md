@@ -62,7 +62,8 @@ no server to talk to.
 | `web/follow.mjs` | Which tab is showing: clear, restore, stream. No DOM. |
 | `web/tabs.mjs` | The tab bar under the terminal. |
 | `web/ghostty.mjs` | Loads libghostty's WASM and measures the cell. |
-| `web/theme.mjs` | The colours the canvas draws with. |
+| `web/theme-default.mjs` | The colours the canvas draws with. |
+| `web/theme.mjs` | The default, or the host's `theme` merged over it. |
 | `web/client.js` | The page: canvas, keyboard, one status dot. |
 
 Worth knowing:
@@ -93,12 +94,26 @@ commercial and licensed per user. The face list in `web/client.js` ends in
 The renderer measures one character cell when the terminal opens, so `client.js`
 waits for the faces before it starts.
 
+## Theme
+
+`services.ghostty-web-rex.theme` takes colours in ghostty-web's `ITheme` keys,
+merged over `web/theme-default.mjs`. Name only what changes. The tab bar and
+status dot follow `background`, `foreground`, `white`, `green` and `red`.
+
+```nix
+services.ghostty-web-rex.theme = {
+  background = "#1e1e2e";
+  foreground = "#cdd6f4";
+};
+```
+
 ## Checks
 
 ```sh
 node check-apc.mjs      # stream framing, no server needed
 node check-keys.mjs     # key mapping, no server needed
 node check-osc.mjs      # palette handling, no server needed
+# nix flake check       # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab clears its screen
 REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs

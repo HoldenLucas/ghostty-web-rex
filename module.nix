@@ -34,6 +34,7 @@ in
       default = pkgs.callPackage ./package.nix {
         serverUrl = cfg.serverUrl;
         fontsDir = cfg.fonts;
+        inherit (cfg) theme;
       };
       description = ''
         The static site, for hosts that serve it some other way than a Tailscale
@@ -49,6 +50,20 @@ in
         Directory of extra `.woff2` fonts copied over `web/fonts`, for a font
         that cannot ship in the repo (Comic Code is commercial). The page's font
         stack ends in `monospace`, so leaving it null only changes the look.
+      '';
+    };
+
+    theme = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      example = {
+        background = "#1e1e2e";
+        foreground = "#cdd6f4";
+        red = "#f38ba8";
+      };
+      description = ''
+        Colours merged over the default theme (web/theme-default.mjs), in
+        ghostty-web's ITheme keys. The tab bar and status dot follow them.
       '';
     };
 
