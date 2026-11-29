@@ -47,7 +47,7 @@ const FONT_FAMILY =
 // Tiled or single panes: ?panes= for this visit, else the choice this browser
 // remembers, else auto (tiled when the window is wide enough).
 const PANE_SETTING_KEY = 'ghostty-web-rex.panes';
-const PANE_SETTINGS = [PaneMode.AUTO, PaneMode.TILED, PaneMode.SINGLE];
+const PANE_SETTINGS = Object.values(PaneMode);
 
 const status = document.getElementById('status');
 const tabBar = document.getElementById('tabs');

@@ -141,6 +141,7 @@ node check-apc.mjs      # stream framing, no server needed
 node check-keys.mjs     # key mapping, no server needed
 node check-osc.mjs      # palette handling, no server needed
 node check-layout.mjs   # which panes draw where, no server needed
+node check-follower.mjs # retries, reclaiming, keyboard focus, no server needed
 nix flake check         # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab disposes its pane
@@ -158,7 +159,9 @@ mkdir -p web/vendor && cp package/dist/ghostty-web.js package/ghostty-vt.wasm we
 
 ## Not done yet
 
-- No reconnect: a dropped control connection leaves the page dead.
+- No reconnect: a dropped control connection leaves the page dead. A pane's
+  stream that drops is reopened.
+- Blocks that are not terminals, such as graphics panes, leave their space empty.
 - No mouse, scrollback gestures or selection.
 - Rex's client actions (`pane.split`, `pane.close` and the like) are not
   implemented, so their key bindings do nothing here. Split from Rex or the CLI.

@@ -35,7 +35,9 @@ let disposed = false;
 const createPane = () => ({
   terminal,
   place: () => {},
-  setFocused: () => {},
+  fitted: () => ({ cols: COLUMNS, rows: ROWS }),
+  setFocus: () => {},
+  takeKeyboard: () => {},
   dispose: () => {
     disposed = true;
   },

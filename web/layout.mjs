@@ -10,6 +10,9 @@ export const PaneMode = Object.freeze({
   SINGLE: 'single', // the focused pane alone, filling the window
 });
 
+// How a drawn pane shows focus: the one that gets the keys, or not.
+export const PaneFocus = Object.freeze({ FOCUSED: 'focused', UNFOCUSED: 'unfocused' });
+
 // Which way to step focus when only one pane shows.
 export const PaneStep = Object.freeze({ NEXT: 'next', PREVIOUS: 'previous' });
 
@@ -33,25 +36,35 @@ const leavesOf = (node) => {
   return [node];
 };
 
+// The creator of every block in the window, such as com.superlogical.terminal.
+const creatorsOf = (window) =>
+  new Map((window.layers ?? []).flatMap((layer) => (layer.blocks ?? []).map((block) => [block.block_id, block.creator_name])));
+
 /**
  * The panes to draw for a window, back to front.
  *
  * @param {object | undefined} window A window from session.view.
  * @param {string} mode PaneMode.TILED or PaneMode.SINGLE.
- * @returns {{blockId: string, rect: number[], layer: number}[]}
+ * @returns {{blockId: string, creator: string | undefined, rect: number[], layer: number}[]}
  */
 export const panesOf = (window, mode) => {
   if (!window) return [];
+  const creators = creatorsOf(window);
 
   // A zoomed block fills the window, whichever layer it lives in.
   const alone = window.zoomed_block_id ?? (mode === PaneMode.SINGLE ? window.focused_block_id : null);
-  if (alone) return [{ blockId: alone, rect: FULL_RECT, layer: 0 }];
+  if (alone) return [{ blockId: alone, creator: creators.get(alone), rect: FULL_RECT, layer: 0 }];
   if (mode === PaneMode.SINGLE) return [];
 
   // TODO: a block zoomed in the tiled layer while focus is in a floating one
   // (tiled_zoomed_block_id without zoomed_block_id) draws its whole layer.
   return (window.layers ?? []).flatMap((layer, index) => {
     if (layer.state === MINIMIZED) return [];
-    return leavesOf(layer.layout).map((leaf) => ({ blockId: leaf.block_id, rect: leaf.rect, layer: index }));
+    return leavesOf(layer.layout).map((leaf) => ({
+      blockId: leaf.block_id,
+      creator: creators.get(leaf.block_id),
+      rect: leaf.rect,
+      layer: index,
+    }));
   });
 };

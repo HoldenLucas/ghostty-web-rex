@@ -50,7 +50,6 @@ export const renderTabs = (element, windows, activeWindowId, handlers) => {
   element.replaceChildren(...tabs, create);
 };
 
-const MODE_LABELS = { auto: 'auto', tiled: 'tiled', single: 'single' };
 const PREVIOUS_LABEL = '‹';
 const NEXT_LABEL = '›';
 
@@ -70,7 +69,7 @@ export const renderPaneControls = (element, state, handlers) => {
     return control;
   };
 
-  const mode = button(MODE_LABELS[state.setting] ?? state.setting, 'Panes: auto, tiled or single', handlers.onMode);
+  const mode = button(state.setting, 'Panes: auto, tiled or single', handlers.onMode);
   if (!state.single || state.count < 2) {
     element.replaceChildren(mode);
     return;

@@ -46,7 +46,12 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
     true,
   );
 
-  element.addEventListener('pointerdown', () => onFocus(blockId));
+  // A click means this pane, even when the server already has it focused and
+  // the follower has no reason to move the keyboard.
+  element.addEventListener('pointerdown', () => {
+    terminal.focus();
+    onFocus(blockId);
+  });
 
   return {
     terminal,
@@ -62,9 +67,18 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
       fit.fit();
     },
 
-    setFocused(focused) {
-      element.dataset.focused = String(focused);
-      if (focused) terminal.focus();
+    // What the box fits, even after a stream resized the terminal to another
+    // client's size.
+    fitted() {
+      return fit.proposeDimensions() ?? { cols: terminal.cols, rows: terminal.rows };
+    },
+
+    setFocus(focus) {
+      element.dataset.focus = focus;
+    },
+
+    takeKeyboard() {
+      terminal.focus();
     },
 
     dispose() {
