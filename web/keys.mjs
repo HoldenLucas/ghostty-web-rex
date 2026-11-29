@@ -56,11 +56,16 @@ const nameOf = (code) =>
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase();
 
+// The held modifiers alone, as a wheel event carries them.
+export const heldModsOf = (event) =>
+  MODIFIERS.filter(([flag]) => event[flag])
+    .map(([, name]) => name)
+    .join('+');
+
 const modsOf = (event) =>
-  [
-    ...MODIFIERS.filter(([flag]) => event[flag]).map(([, name]) => name),
-    ...LOCKS.filter(([lock]) => event.getModifierState?.(lock)).map(([, name]) => name),
-  ].join('+');
+  [heldModsOf(event), ...LOCKS.filter(([lock]) => event.getModifierState?.(lock)).map(([, name]) => name)]
+    .filter(Boolean)
+    .join('+');
 
 // Shift is only part of the key when the layout used it up. Shift+A types A, so
 // the layout consumed shift and a binding for ctrl+shift+a must not match.

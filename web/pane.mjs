@@ -2,7 +2,19 @@
 // the block's share of the window. follow.mjs decides which panes exist.
 
 import { FitAddon, Terminal } from './vendor/ghostty-web.js';
-import { keyOf } from './keys.mjs';
+import { heldModsOf, keyOf } from './keys.mjs';
+import {
+  ALTERNATE_SCREEN_MODES,
+  ALTERNATE_SCROLL_MODE,
+  MOUSE_REPORTING_MODES,
+  WheelRoute,
+  arrowKey,
+  cellAt,
+  createWheelStepper,
+  deltaModeOf,
+  wheelPayload,
+  wheelRoute,
+} from './wheel.mjs';
 
 const PERCENT = 100;
 
@@ -48,6 +60,35 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
 
   // A click means this pane, even when the server already has it focused and
   // the follower has no reason to move the keyboard.
+  // The wheel goes to the program when it is full screen or asked for mouse
+  // reports; otherwise ghostty-web scrolls the page's scrollback (wheel.mjs).
+  const stepWheel = createWheelStepper();
+  terminal.attachCustomWheelEventHandler((event) => {
+    const anyMode = (modes) => modes.some((mode) => terminal.getMode(mode));
+    const route = wheelRoute({
+      mouseReporting: anyMode(MOUSE_REPORTING_MODES),
+      alternateScreen: anyMode(ALTERNATE_SCREEN_MODES),
+      alternateScroll: terminal.getMode(ALTERNATE_SCROLL_MODE),
+    });
+    if (route === WheelRoute.SCROLL) return false;
+
+    const { width, height } = terminal.renderer.getMetrics();
+    const steps = stepWheel(event.deltaY, deltaModeOf(event), height, terminal.rows);
+    const direction = Math.sign(steps);
+    const bounds = element.getBoundingClientRect();
+    const cell = cellAt(event.clientX - bounds.left, event.clientY - bounds.top, width, height);
+    const mods = heldModsOf(event);
+
+    for (let step = 0; step < Math.abs(steps); step++) {
+      const sent =
+        route === WheelRoute.REPORT
+          ? rex.wheel(wheelPayload(cell, direction, mods), blockId)
+          : rex.key(arrowKey(direction), blockId);
+      sent.catch(report('wheel'));
+    }
+    return true;
+  });
+
   element.addEventListener('pointerdown', () => {
     terminal.focus();
     onFocus(blockId);
