@@ -78,7 +78,8 @@ const consumedModsOf = (event) => {
   return textOf(event) === String.fromCodePoint(unshifted) ? '' : 'shift';
 };
 
-const textOf = (event) => (event.key.length === 1 ? event.key : (CONTROL_TEXT[event.key] ?? ''));
+// One character, counted in code points: an emoji is two UTF-16 units.
+const textOf = (event) => ([...event.key].length === 1 ? event.key : (CONTROL_TEXT[event.key] ?? ''));
 
 // The character the key types without shift, for bindings that follow the
 // layout rather than the physical key: 97 for KeyA, 55 for Digit7.

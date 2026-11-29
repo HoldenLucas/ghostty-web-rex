@@ -72,7 +72,7 @@ for (let seed = 1; seed <= RUNS; seed++) {
 
 // One wheel event per step, at the cell under the pointer, as Rex sends one
 // mouse report per event.
-assert.deepEqual(cellAt(25, 40, 10, CELL_HEIGHT_PX), { x: 2, y: 2 });
+assert.deepEqual(cellAt(25, 40, 10, CELL_HEIGHT_PX, 80, ROWS), { x: 2, y: 2 });
 assert.deepEqual(wheelPayload({ x: 2, y: 3 }, -1, 'ctrl'), {
   x: 2,
   y: 3,

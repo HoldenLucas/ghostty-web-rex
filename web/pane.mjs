@@ -76,7 +76,7 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
     const steps = stepWheel(event.deltaY, deltaModeOf(event), height, terminal.rows);
     const direction = Math.sign(steps);
     const bounds = element.getBoundingClientRect();
-    const cell = cellAt(event.clientX - bounds.left, event.clientY - bounds.top, width, height);
+    const cell = cellAt(event.clientX - bounds.left, event.clientY - bounds.top, width, height, terminal.cols, terminal.rows);
     const mods = heldModsOf(event);
 
     for (let step = 0; step < Math.abs(steps); step++) {

@@ -32,10 +32,28 @@
               red = "#f38ba8";
             };
           };
+
+          # The test tooling's npm packages, from package-lock.json. The page
+          # itself still has none.
+          testModules = pkgs.importNpmLock.buildNodeModules {
+            npmRoot = ./.;
+            inherit (pkgs) nodejs;
+          };
         in
         {
           theme = pkgs.runCommand "check-theme" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
             THEME_DIR=${themed} node ${./check-theme.mjs}
+            touch $out
+          '';
+
+          # Hegel's property tests. CI makes Hegel derandomize and skip its
+          # example database, which a sandbox could not keep anyway.
+          hegel = pkgs.runCommand "check-hegel" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+            cp -r ${./.} source
+            chmod -R u+w source
+            cd source
+            ln -s ${testModules}/node_modules node_modules
+            CI=1 node --test tests/*.test.mjs
             touch $out
           '';
         }

@@ -3,3 +3,5 @@ web/vendor/
 
 # nix build
 /result
+node_modules/
+.hegel/
