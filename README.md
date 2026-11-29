@@ -113,7 +113,7 @@ services.ghostty-web-rex.theme = {
 node check-apc.mjs      # stream framing, no server needed
 node check-keys.mjs     # key mapping, no server needed
 node check-osc.mjs      # palette handling, no server needed
-# nix flake check       # the theme option, no server needed
+nix flake check         # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab clears its screen
 REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs
