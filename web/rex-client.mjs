@@ -337,6 +337,16 @@ export class RexClient {
     });
   }
 
+  // One step of the mouse wheel, which the server turns into a mouse report
+  // for a program that asked for them.
+  wheel(payload, blockId = this.#blockId) {
+    return this.call('block.event', {
+      session_id: this.#sessionId,
+      block_id: blockId,
+      event: { type: 'wheel', payload },
+    });
+  }
+
   resize(columns, rows, blockId = this.#blockId) {
     return this.terminal('resize', { columns, rows }, blockId);
   }

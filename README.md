@@ -81,6 +81,7 @@ the same panes gets them back when it claims them.
 | `web/rex-apc.mjs` | Splits Rex's `ESC _ rex1;<nonce>;<json> ESC \` messages out of the stream and returns plain VT. |
 | `web/snapshot.mjs` | Measures the Ghostty snapshot that opens the stream, so it can be skipped. |
 | `web/keys.mjs` | `KeyboardEvent` → the key event Rex wants. |
+| `web/wheel.mjs` | The mouse wheel: mouse reports, arrow keys or scrollback, and how many steps. |
 | `web/layout.mjs` | Which panes a window shows, and where; tiled or single. No DOM. |
 | `web/follow.mjs` | Which panes are drawn: claim, restore, stream; one per block. No DOM. |
 | `web/pane.mjs` | One pane: a terminal placed at its block's share of the window. |
@@ -143,6 +144,7 @@ node check-keys.mjs     # key mapping, no server needed
 node check-osc.mjs      # palette handling, no server needed
 node check-layout.mjs   # which panes draw where, no server needed
 node check-follower.mjs # retries, reclaiming, keyboard focus, no server needed
+node check-wheel.mjs    # where the mouse wheel goes and how far, no server needed
 nix flake check         # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab disposes its pane
@@ -164,7 +166,9 @@ mkdir -p web/vendor && cp package/dist/ghostty-web.js package/ghostty-vt.wasm we
 - No reconnect: a dropped control connection leaves the page dead. A pane's
   stream that drops is reopened.
 - Blocks that are not terminals, such as graphics panes, leave their space empty.
-- No mouse, scrollback gestures or selection.
+- No mouse clicks, drags, touch scrolling or selection. The wheel works: a
+  program that asked for mouse reports gets them, a full-screen program
+  without them gets arrow keys, and a shell scrolls the page's scrollback.
 - Rex's client actions (`pane.split`, `pane.close` and the like) are not
   implemented, so their key bindings do nothing here. Split from Rex or the CLI.
 
