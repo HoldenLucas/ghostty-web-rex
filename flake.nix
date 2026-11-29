@@ -3,8 +3,15 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+  # Only for `nix run .#bombadil`; the page and its module never touch it.
+  inputs.bombadil.url = "github:antithesishq/bombadil/v0.8.0";
+
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      bombadil,
+    }:
     let
       # The only platforms a Rex server runs on. There is nothing to build, so a
       # package for the host that serves it is all anyone needs.
@@ -20,6 +27,34 @@
       });
 
       nixosModules.default = ./module.nix;
+
+      # The Bombadil spec against a live Rex server; see bombadil/run.sh.
+      #   REX_ENDPOINT=https://rex-yourhost.ts.net PAGE_ORIGIN=https://... nix run .#bombadil -- 10m
+      apps = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          run = pkgs.writeShellApplication {
+            name = "bombadil-run";
+            runtimeInputs = [
+              bombadil.packages.${system}.default
+              pkgs.chromium
+              pkgs.nodejs
+              pkgs.openssl
+              pkgs.python3
+            ];
+            text = ''
+              PAGE_DIR="''${PAGE_DIR:-${self.packages.${system}.default}}" exec ${self}/bombadil/run.sh "$@"
+            '';
+          };
+        in
+        {
+          bombadil = {
+            type = "app";
+            program = "${run}/bin/bombadil-run";
+          };
+        }
+      );
 
       checks = nixpkgs.lib.genAttrs systems (
         system:

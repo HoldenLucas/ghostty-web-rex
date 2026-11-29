@@ -162,6 +162,26 @@ npm pack ghostty-web && tar xzf ghostty-web-*.tgz
 mkdir -p web/vendor && cp package/dist/ghostty-web.js package/ghostty-vt.wasm web/vendor/
 ```
 
+### Bombadil
+
+`bombadil/spec.ts` is a [Bombadil](https://github.com/antithesishq/bombadil)
+spec: it clicks the tab bar, the pane controls and the panes, scrolls the wheel
+over them, and checks what the page shows (the status dot never goes down, one
+active tab, one focused pane, single mode shows one pane, panes stay in their
+area and don't overlap). It never types: the panes are real shells.
+
+```sh
+REX_ENDPOINT=https://rex-yourhost.example.ts.net \
+PAGE_ORIGIN=https://ghostty-web.example.ts.net \
+nix run .#bombadil -- 10m
+```
+
+It runs against a live server, in a session it makes and removes. The server
+only takes the page from an origin it allows, so `PAGE_ORIGIN` must be one of
+`services.rex.webSocketOriginPatterns`; `bombadil/run.sh` serves the page
+locally under that name to a headless Chromium. Exit code 2 means a property
+failed; the trace path it prints opens with `bombadil browser inspect`.
+
 ## Not done yet
 
 - No reconnect: a dropped control connection leaves the page dead. A pane's
