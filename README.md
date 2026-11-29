@@ -51,6 +51,28 @@ A page built without a `serverUrl` needs it: `index.html` ships the placeholder
 `@REX_SERVER@`, which the package replaces, and an empty one leaves the page with
 no server to talk to.
 
+`?session=session:<uuid>` attaches to that session; without it the server picks
+one.
+
+## Panes
+
+A tab's panes draw where the server's layout puts them, each in its own
+terminal with its own stream. Click a pane to focus it.
+
+The control at the end of the tab bar picks how:
+
+- **auto** (default): tiled when the page is at least 900px wide, otherwise
+  single.
+- **tiled**: every pane.
+- **single**: the focused pane fills the page; `‹ ›` step through the others.
+
+The browser remembers the choice. `?panes=auto|tiled|single` overrides it for
+one visit.
+
+A block draws at its owner's size, so the page claims the blocks it shows when
+it opens them and again whenever it comes back into focus. A Rex app showing
+the same panes gets them back when it claims them.
+
 ## How the bytes flow
 
 | File | Role |
@@ -59,19 +81,24 @@ no server to talk to.
 | `web/rex-apc.mjs` | Splits Rex's `ESC _ rex1;<nonce>;<json> ESC \` messages out of the stream and returns plain VT. |
 | `web/snapshot.mjs` | Measures the Ghostty snapshot that opens the stream, so it can be skipped. |
 | `web/keys.mjs` | `KeyboardEvent` → the key event Rex wants. |
-| `web/follow.mjs` | Which tab is showing: clear, restore, stream. No DOM. |
+| `web/layout.mjs` | Which panes a window shows, and where; tiled or single. No DOM. |
+| `web/follow.mjs` | Which panes are drawn: claim, restore, stream; one per block. No DOM. |
+| `web/pane.mjs` | One pane: a terminal placed at its block's share of the window. |
 | `web/tabs.mjs` | The tab bar under the terminal. |
 | `web/ghostty.mjs` | Loads libghostty's WASM and measures the cell. |
 | `web/theme-default.mjs` | The colours the canvas draws with. |
 | `web/theme.mjs` | The default, or the host's `theme` merged over it. |
-| `web/client.js` | The page: canvas, keyboard, one status dot. |
+| `web/client.js` | The page: wires the above to the window, one status dot. |
 
 Worth knowing:
 
 - The stream opens with a **binary** snapshot, not VT. Without a snapshot decoder
   the page restores the screen with `com.superlogical.terminal.format --format=vt`
   and drops the snapshot instead.
-- A stream that ends (`1000`, `1001`, `4000`) is a tab ending, not an error.
+- A stream that ends (`1000`, `1001`, `4000`) is a pane ending, not an error.
+- ghostty-web 0.4.0 gives a new terminal the memory of one freed before it,
+  screen included, so `follow.mjs` resets each pane's terminal before restoring
+  it.
 - The screen redraw asks for no palette: it arrives as OSC 4, which ghostty-web
   refuses, and its own theme is what draws anyway.
 - **Keys go to Rex**, not to libghostty: `client.key` carries what the browser
@@ -113,9 +140,11 @@ services.ghostty-web-rex.theme = {
 node check-apc.mjs      # stream framing, no server needed
 node check-keys.mjs     # key mapping, no server needed
 node check-osc.mjs      # palette handling, no server needed
+node check-layout.mjs   # which panes draw where, no server needed
 nix flake check         # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
-node check-follow.mjs   # live: closing the last tab clears its screen
+node check-follow.mjs   # live: closing the last tab disposes its pane
+node check-panes.mjs    # live: panes, their sizes, single mode
 REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs
 ```
 
@@ -131,6 +160,8 @@ mkdir -p web/vendor && cp package/dist/ghostty-web.js package/ghostty-vt.wasm we
 
 - No reconnect: a dropped control connection leaves the page dead.
 - No mouse, scrollback gestures or selection.
+- Rex's client actions (`pane.split`, `pane.close` and the like) are not
+  implemented, so their key bindings do nothing here. Split from Rex or the CLI.
 
 Built on [ghostty-web](https://github.com/coder/ghostty-web) (MIT) and
 [Ghostty](https://github.com/ghostty-org/ghostty)'s VT parser.

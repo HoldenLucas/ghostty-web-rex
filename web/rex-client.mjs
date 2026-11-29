@@ -13,6 +13,7 @@
 // then carries the program's output with Rex's own messages in APC sequences.
 // This class drops the snapshot and the messages and hands back plain VT.
 
+import { PaneStep } from './layout.mjs';
 import { createRexStream } from './rex-apc.mjs';
 import { snapshotLength } from './snapshot.mjs';
 
@@ -112,11 +113,12 @@ export class RexClient {
     });
   }
 
-  // A terminal method, which always names the session and the block.
-  terminal(method, args = {}) {
+  // A terminal method, which always names the session and the block. The block
+  // defaults to the selected one.
+  terminal(method, args = {}, blockId = this.#blockId) {
     return this.call(`${TERMINAL_CREATOR}.${method}`, {
       session_id: this.#sessionId,
-      block_id: this.#blockId,
+      block_id: blockId,
       args,
     });
   }
@@ -187,6 +189,22 @@ export class RexClient {
     });
   }
 
+  focusBlock(blockId) {
+    return this.call('session.focus_block', { session_id: this.#sessionId, block_id: blockId });
+  }
+
+  // Step focus through the active window's panes, for a screen that shows one.
+  focusPane(direction) {
+    const method = direction === PaneStep.NEXT ? 'session.focus_next_pane' : 'session.focus_previous_pane';
+    return this.call(method, { session_id: this.#sessionId, wrap: true });
+  }
+
+  // A block takes its size from its owner, so a page that draws a block claims
+  // it to make it fit. The last client to claim wins.
+  ownBlocks(blockIds) {
+    return this.call('session.own_block', { session_id: this.#sessionId, block_ids: blockIds, mode: 'take' });
+  }
+
   closeWindow(windowId) {
     return this.call('session.close_window', {
       session_id: this.#sessionId,
@@ -206,8 +224,8 @@ export class RexClient {
 
   // Everything on the screen so far, as VT the terminal can apply. This stands
   // in for the stream's snapshot, which only a snapshot decoder can read.
-  screen(extra = {}) {
-    return this.terminal('format', { format: 'vt', extra_cursor: true, extra_modes: true, ...extra });
+  screen(extra = {}, blockId = this.#blockId) {
+    return this.terminal('format', { format: 'vt', extra_cursor: true, extra_modes: true, ...extra }, blockId);
   }
 
   // Show one block without restoring its screen, for a caller that does not draw.
@@ -218,17 +236,33 @@ export class RexClient {
 
   // Ending a stream with a normal close tells the server to keep nothing back.
   stopStream() {
-    this.#stream?.close(CLOSE_NORMAL);
+    this.#stream?.close();
     this.#stream = undefined;
   }
 
-  // Open the data connection and feed its VT to onVt until the stream ends.
+  // The selected block's stream, fed to the handlers the client was made with.
   openStream(ticket) {
-    return new Promise((resolve, reject) => {
-      const socket = new WebSocket(`${this.url}/api/data`, [DATA_PROTOCOL]);
-      socket.binaryType = 'arraybuffer';
-      this.#stream = socket;
+    this.#stream = this.streamBlock(ticket, this.#handlers);
+    return this.#stream.done;
+  }
 
+  /**
+   * Open a block's data connection and feed its VT to handlers.onVt until the
+   * stream ends. Several can run at once, one per pane.
+   *
+   * @param {string} ticket From select() or ticket().
+   * @param {object} handlers onVt, onResize, onExit and onError, as for the constructor.
+   * @returns {{done: Promise<void>, close: () => void}}
+   */
+  streamBlock(ticket, handlers) {
+    const socket = new WebSocket(`${this.url}/api/data`, [DATA_PROTOCOL]);
+    socket.binaryType = 'arraybuffer';
+    const done = this.#pump(socket, ticket, handlers);
+    return { done, close: () => socket.close(CLOSE_NORMAL) };
+  }
+
+  #pump(socket, ticket, handlers) {
+    return new Promise((resolve, reject) => {
       let stream = null;
       let snapshot = new Uint8Array(0);
       let snapshotPending = true;
@@ -250,8 +284,8 @@ export class RexClient {
           }
           stream = createRexStream({
             nonce: nonceOf(bytes),
-            onResize: this.#handlers.onResize,
-            onChildExited: () => this.#handlers.onExit?.(),
+            onResize: handlers.onResize,
+            onChildExited: () => handlers.onExit?.(),
           });
           return;
         }
@@ -268,11 +302,11 @@ export class RexClient {
           snapshotPending = false;
           const rest = snapshot.subarray(length ?? 0);
           snapshot = new Uint8Array(0);
-          this.#emit(stream.push(rest));
+          emit(handlers, stream.push(rest));
           return;
         }
 
-        this.#emit(stream.push(bytes));
+        emit(handlers, stream.push(bytes));
       };
 
       socket.onclose = ({ code, reason }) => {
@@ -281,40 +315,40 @@ export class RexClient {
         const error = new Error(`${STREAM_CLOSE} ${code} ${reason}`);
         if (CLOSED_STREAM_CODES.has(code)) resolve();
         else {
-          this.#handlers.onError?.(error);
+          handlers.onError?.(error);
           reject(error);
         }
       };
     });
   }
 
-  // An empty result must not reach the terminal: ghostty-web allocates a
-  // zero-length view for it and fails.
-  #emit(vt) {
-    if (vt.length) this.#handlers.onVt(vt);
+  key(key, blockId = this.#blockId) {
+    return this.call('client.key', { session_id: this.#sessionId, block_id: blockId, key });
   }
 
-  key(key) {
-    return this.call('client.key', { session_id: this.#sessionId, block_id: this.#blockId, key });
-  }
-
-  paste(text) {
+  paste(text, blockId = this.#blockId) {
     return this.call('block.event', {
       session_id: this.#sessionId,
-      block_id: this.#blockId,
+      block_id: blockId,
       event: { type: 'paste', payload: { text } },
     });
   }
 
-  resize(columns, rows) {
-    return this.terminal('resize', { columns, rows });
+  resize(columns, rows, blockId = this.#blockId) {
+    return this.terminal('resize', { columns, rows }, blockId);
   }
 
   close() {
-    this.#stream?.close(CLOSE_NORMAL);
+    this.#stream?.close();
     this.#socket?.close(CLOSE_NORMAL);
   }
 }
+
+// An empty result must not reach the terminal: ghostty-web allocates a
+// zero-length view for it and fails.
+const emit = (handlers, vt) => {
+  if (vt.length) handlers.onVt(vt);
+};
 
 // The block that has focus in the session's active window.
 const activeBlockOf = (view) => {

@@ -88,7 +88,8 @@
         display: flex;
         align-items: stretch;
         gap: 2px;
-        flex: 0 0 auto;
+        flex: 1 1 auto;
+        min-width: 0;
         padding: 4px 4px 0;
         background: var(--tab-bar);
         font: 12px/1.6 system-ui, sans-serif;
@@ -154,10 +155,61 @@
         color: var(--foreground);
       }
 
+      /* The tab bar and the pane controls share one row. */
+      header {
+        display: flex;
+        flex: 0 0 auto;
+        background: var(--tab-bar);
+      }
+
+      /* Clear of the status dot, which sits fixed in the corner. */
+      #pane-controls {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 24px 0 4px;
+        font: 12px/1.6 system-ui, sans-serif;
+        color: var(--muted);
+        user-select: none;
+      }
+
+      .pane-control {
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        padding: 2px 8px;
+      }
+
+      .pane-control:hover {
+        background: var(--hover);
+        color: var(--foreground);
+      }
+
+      /* Panes sit where the server's layout puts them, as fractions of this box. */
       #terminal {
+        position: relative;
         flex: 1 1 auto;
         min-height: 0;
         width: 100%;
+      }
+
+      .pane {
+        position: absolute;
+        box-sizing: border-box;
+        overflow: hidden;
+        border: 1px solid var(--tab-bar);
+      }
+
+      .pane[data-focused='true'] {
+        border-color: var(--muted);
+      }
+
+      /* One pane fills the page; a border around it only costs cells. */
+      #terminal[data-mode='single'] .pane {
+        border: 0;
       }
 
       /* Connection state survives as one dot in the corner. */
@@ -186,7 +238,10 @@
     </style>
   </head>
   <body>
-    <div id="tabs"></div>
+    <header>
+      <div id="tabs"></div>
+      <div id="pane-controls"></div>
+    </header>
     <div id="terminal"></div>
     <div id="status" data-state="busy">loading</div>
     <!-- The Rex server this copy drives. package.nix fills in the host's own

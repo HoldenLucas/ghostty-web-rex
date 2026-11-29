@@ -1,15 +1,16 @@
-// The page: a Ghostty terminal in the browser, driven by a Rex server.
+// The page: Ghostty terminals in the browser, driven by a Rex server.
 //
-// Everything about the server lives in rex-client.mjs and everything about the
-// tab bar in tabs.mjs. What is left here is the DOM: a canvas to draw into, the
-// keyboard, and following whichever tab the server says is active.
+// Everything about the server lives in rex-client.mjs, the tab bar in tabs.mjs,
+// which panes to draw in layout.mjs and follow.mjs, and one pane's terminal in
+// pane.mjs. What is left here is wiring them to the window.
 
-import { FitAddon, Terminal } from './vendor/ghostty-web.js';
 import { createFollower } from './follow.mjs';
 import { DEFAULT_WASM_URL, loadGhostty } from './ghostty.mjs';
-import { keyOf, setComposing } from './keys.mjs';
+import { setComposing } from './keys.mjs';
+import { PaneMode, modeFor, panesOf } from './layout.mjs';
+import { paneFactory } from './pane.mjs';
 import { RexClient } from './rex-client.mjs';
-import { renderTabs } from './tabs.mjs';
+import { renderPaneControls, renderTabs } from './tabs.mjs';
 import { TERMINAL_THEME } from './theme.mjs';
 
 // The page and the server are different hosts: the page is static and the server
@@ -43,8 +44,37 @@ const FONT_FAMILY =
   new URLSearchParams(window.location.search).get('font') ??
   '"Comic Code", "Comic Code Ligatures", "Symbols Nerd Font Mono", ui-monospace, monospace';
 
+// Tiled or single panes: ?panes= for this visit, else the choice this browser
+// remembers, else auto (tiled when the window is wide enough).
+const PANE_SETTING_KEY = 'ghostty-web-rex.panes';
+const PANE_SETTINGS = [PaneMode.AUTO, PaneMode.TILED, PaneMode.SINGLE];
+
 const status = document.getElementById('status');
 const tabBar = document.getElementById('tabs');
+const paneControls = document.getElementById('pane-controls');
+const paneArea = document.getElementById('terminal');
+
+// Storage can be missing or throw (private windows, blocked site data); the
+// setting then lasts as long as the page.
+const readPaneSetting = () => {
+  const asked = new URLSearchParams(window.location.search).get('panes');
+  if (PANE_SETTINGS.includes(asked)) return asked;
+  try {
+    const kept = localStorage.getItem(PANE_SETTING_KEY);
+    if (PANE_SETTINGS.includes(kept)) return kept;
+  } catch {
+    // fall through to the default
+  }
+  return PaneMode.AUTO;
+};
+
+const keepPaneSetting = (setting) => {
+  try {
+    localStorage.setItem(PANE_SETTING_KEY, setting);
+  } catch {
+    // remembered for this page only
+  }
+};
 
 const setStatus = (text, state = 'busy') => {
   status.textContent = text;
@@ -64,44 +94,16 @@ const main = async () => {
     loadTerminalFont(),
   ]);
 
-  const terminal = new Terminal({
-    ghostty,
-    // Keys go to Rex as key events, so ghostty-web must not encode them too.
-    disableStdin: true,
-    fontFamily: FONT_FAMILY,
-    cursorBlink: true,
-    fontSize: FONT_SIZE_PX,
-    scrollback: 5000,
-    theme: TERMINAL_THEME,
-  });
-  const fit = new FitAddon();
-  terminal.loadAddon(fit);
-  terminal.open(document.getElementById('terminal'));
-
-  // ghostty-web sizes a row from the ink of a single "M": 0.72 em above the
-  // baseline and nothing below it. Comic Code's own ink is taller — brackets and
-  // bars reach 0.83 em, a "g" 0.22 em below the baseline — so tall letters lost
-  // their tops to the row above and descenders were painted over by the row
-  // below. Take the box from the glyphs themselves, in the renderer's shape: two
-  // pixels of padding, baseline one below the tallest ink.
-  const renderer = terminal.renderer;
-  if (renderer) {
-    const probe = document.createElement('canvas').getContext('2d');
-    probe.font = `${FONT_SIZE_PX}px ${FONT_FAMILY}`;
-    const ink = probe.measureText('Mgy|()[]'); // caps, descenders, brackets
-    renderer.metrics = {
-      ...renderer.metrics,
-      height: Math.ceil(ink.actualBoundingBoxAscent + ink.actualBoundingBoxDescent) + 2,
-      baseline: Math.ceil(ink.actualBoundingBoxAscent) + 1,
-    };
-  }
-
   setStatus('connecting');
   let refreshTimer;
+  let paneSetting = readPaneSetting();
+  const currentMode = () => modeFor(paneSetting, paneArea.clientWidth);
+
+  // Panes stream on their own connections; this client's handlers only carry
+  // events.
   const rex = new RexClient(ENDPOINT, {
-    onVt: (vt) => terminal.write(vt),
-    onResize: ({ cols, rows }) => terminal.resize(cols, rows),
-    onExit: () => setStatus('exited', 'down'),
+    onVt: () => {},
+    onResize: () => {},
     onError: (error) => console.error(error),
     // Another client can add, close or switch tabs, so follow the server rather
     // than assume this page is the only one driving.
@@ -110,16 +112,60 @@ const main = async () => {
     },
   });
 
-  // Read the session, draw its tabs, and follow the active window's terminal.
-  const { follow } = createFollower({
+  const createPane = paneFactory({
+    ghostty,
+    container: paneArea,
     rex,
-    terminal,
-    drawTabs: (view) =>
+    terminalOptions: {
+      // Keys go to Rex as key events, so ghostty-web must not encode them too.
+      disableStdin: true,
+      fontFamily: FONT_FAMILY,
+      cursorBlink: true,
+      fontSize: FONT_SIZE_PX,
+      scrollback: 5000,
+      theme: TERMINAL_THEME,
+    },
+    onFocus: (blockId) => act(() => rex.focusBlock(blockId)),
+  });
+
+  const drawControls = (window) => {
+    const all = panesOf(window, PaneMode.TILED);
+    renderPaneControls(
+      paneControls,
+      {
+        setting: paneSetting,
+        single: currentMode() === PaneMode.SINGLE,
+        index: all.findIndex(({ blockId }) => blockId === window?.focused_block_id),
+        count: all.length,
+      },
+      {
+        onStep: (direction) => act(() => rex.focusPane(direction)),
+        onMode: () => {
+          paneSetting = PANE_SETTINGS[(PANE_SETTINGS.indexOf(paneSetting) + 1) % PANE_SETTINGS.length];
+          keepPaneSetting(paneSetting);
+          act(() => Promise.resolve());
+        },
+      },
+    );
+  };
+
+  // Read the session, draw its tabs, and follow the active window's panes.
+  const { follow, claim } = createFollower({
+    rex,
+    createPane,
+    mode: () => {
+      const mode = currentMode();
+      paneArea.dataset.mode = mode;
+      return mode;
+    },
+    drawTabs: (view, window) => {
       renderTabs(tabBar, view.windows ?? [], view.active_window_id, {
         onSelect: (windowId) => act(() => rex.focusWindow(windowId)),
         onCreate: () => act(() => rex.newWindow()),
         onClose: (windowId) => act(() => rex.closeWindow(windowId)),
-      }),
+      });
+      drawControls(window);
+    },
   });
 
   const runFollow = () =>
@@ -134,46 +180,38 @@ const main = async () => {
     refreshTimer = setTimeout(runFollow, REFRESH_DELAY_MS);
   };
 
-  // Run a tab action, then follow the result at once: the tab bar is rebuilt from
-  // the server's answer, and the terminal takes the focus back because the button
-  // that was clicked is gone. Keys still go to the right tab either way, because
-  // following is what points them at the new block.
+  // Run an action, then follow the result at once: the tab bar is rebuilt from
+  // the server's answer, and the focused pane takes the keyboard back because
+  // the button that was clicked is gone.
   const act = (action) =>
     action()
       .catch((error) => console.error(error))
-      .then(runFollow)
-      .finally(() => terminal.focus());
+      .then(runFollow);
 
   await rex.connect();
-  await rex.attach();
-
-  // The browser decides how many cells fit; Rex applies our size because no
-  // other client owns the block.
-  terminal.onResize(({ cols, rows }) =>
-    rex.resize(cols, rows).catch((error) => console.error('resize failed', error.message)),
-  );
-  terminal.onKey(({ domEvent }) =>
-    rex.key(keyOf(domEvent)).catch((error) => console.error('key failed', error.message)),
-  );
-
-  // Bracketed paste is the server's call: it knows whether the program asked for
-  // it, so the text travels as one paste event and never as keystrokes.
-  document.getElementById('terminal').addEventListener(
-    'paste',
-    (event) => {
-      event.preventDefault();
-      const text = event.clipboardData?.getData('text') ?? '';
-      if (text) rex.paste(text).catch((error) => console.error('paste failed', error.message));
-    },
-    true,
-  );
+  // ?session= picks a session; without it the server chooses.
+  await rex.attach(new URLSearchParams(window.location.search).get('session') ?? undefined);
 
   window.addEventListener('compositionstart', () => setComposing(true));
   window.addEventListener('compositionend', () => setComposing(false));
-  window.addEventListener('resize', () => fit.fit());
 
-  fit.fit();
-  terminal.focus();
+  // Each pane fits itself as its box changes. Crossing the width where auto
+  // switches between tiled and single needs a new set of panes.
+  let lastMode = currentMode();
+  window.addEventListener('resize', () => {
+    if (currentMode() === lastMode) return;
+    lastMode = currentMode();
+    refresh();
+  });
+
+  // Another client may have claimed these blocks while the page was away, and a
+  // block draws at its owner's size.
+  const reclaim = () => claim().catch((error) => console.error('claim:', error.message));
+  window.addEventListener('focus', reclaim);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reclaim();
+  });
+
   setStatus('live', 'up');
   await follow();
 };
