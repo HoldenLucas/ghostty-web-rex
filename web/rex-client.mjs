@@ -20,7 +20,7 @@ import { snapshotLength } from './snapshot.mjs';
 const API_REVISION = 24;
 const CONTROL_PROTOCOL = 'rex.control.v1';
 const DATA_PROTOCOL = 'rex.data.terminal.v1';
-const TERMINAL_CREATOR = 'com.superlogical.terminal';
+export const TERMINAL_CREATOR = 'com.superlogical.terminal';
 
 const TICKET_BYTES = 16;
 const DATA_HELLO = 0x01;
@@ -143,8 +143,9 @@ export class RexClient {
     this.#sessionId = view?.session_id;
     this.#blockId = activeBlockOf(view);
 
+    // No ticket when the focused block is not a terminal; the page opens its
+    // panes' streams itself, so only a caller that streams this block needs one.
     const ticket = bootstrap.data_tickets?.find((entry) => entry.block_id === this.#blockId)?.ticket;
-    if (!ticket) throw new Error('the session has no terminal to attach to');
     return { sessionId: this.#sessionId, blockId: this.#blockId, ticket };
   }
 

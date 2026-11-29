@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { createFollower } from './web/follow.mjs';
-import { PaneMode, PaneStep } from './web/layout.mjs';
+import { PaneFocus, PaneMode, PaneStep } from './web/layout.mjs';
 import { RexClient } from './web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
@@ -46,16 +46,20 @@ const ENTER_KEY = {
 // A pane with no DOM: a headless terminal sized as the page's FitAddon would.
 const createPane = (blockId) => {
   const terminal = ghostty.createTerminal(WINDOW_COLUMNS, WINDOW_ROWS);
+  let fitted;
   return {
     blockId,
     terminal,
-    focused: false,
+    focus: undefined,
     place([, , width, height]) {
-      terminal.resize(Math.floor(WINDOW_COLUMNS * width), Math.floor(WINDOW_ROWS * height));
+      fitted = { cols: Math.floor(WINDOW_COLUMNS * width), rows: Math.floor(WINDOW_ROWS * height) };
+      terminal.resize(fitted.cols, fitted.rows);
     },
-    setFocused(focused) {
-      this.focused = focused;
+    fitted: () => fitted,
+    setFocus(focus) {
+      this.focus = focus;
     },
+    takeKeyboard() {},
     // Freed as the page frees it: libghostty hands the memory to the next
     // terminal, which is how one pane's screen could leak into another.
     dispose() {
@@ -124,7 +128,7 @@ try {
   await rex.focusPane(PaneStep.NEXT);
   await follow();
   assert.deepEqual([...panes().keys()], [right], 'stepping focus shows the next pane');
-  assert.ok(panes().get(right).focused, 'the shown pane is marked focused');
+  assert.equal(panes().get(right).focus, PaneFocus.FOCUSED, 'the shown pane is marked focused');
   assert.ok(!screenText(panes().get(right).terminal).includes('left-pane'), "a new pane starts without another pane's screen");
 
   // A pane drawn again gets a live stream of its own. The step resized its
