@@ -145,7 +145,8 @@ node check-osc.mjs      # palette handling, no server needed
 node check-layout.mjs   # which panes draw where, no server needed
 node check-follower.mjs # retries, reclaiming, keyboard focus, no server needed
 node check-wheel.mjs    # where the mouse wheel goes and how far, no server needed
-nix flake check         # the theme option, no server needed
+nix flake check         # the theme option and the Hegel tests, no server needed
+npm install && npm test # the Hegel property tests in tests/, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab disposes its pane
 node check-panes.mjs    # live: panes, their sizes, single mode

@@ -1,0 +1,12 @@
+{
+  "name": "ghostty-web-rex-tests",
+  "private": true,
+  "type": "module",
+  "description": "Test tooling only; the page itself has no build step or dependencies.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@hegeldev/hegel": "0.6.2"
+  }
+}

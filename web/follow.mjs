@@ -103,13 +103,15 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
     await rex.resize(cols, rows, blockId);
   };
 
-  // A pane that fails to open is dropped rather than left blank, so the next
-  // follow tries it again.
+  // A pane that fails to open is dropped rather than left blank, and a follow
+  // is scheduled to open it again.
   const open = (blockId) => {
     const entry = shown.get(blockId);
     return restore(blockId, entry).catch((error) => {
       console.error(`open ${blockId}:`, error.message);
-      if (!entry.hidden) hide(blockId);
+      if (entry.hidden) return;
+      hide(blockId);
+      setTimeout(follow, retryMs);
     });
   };
 

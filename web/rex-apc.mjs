@@ -15,6 +15,8 @@
 const ESC = 0x1b;
 const APC = 0x5f; // "_", the byte after ESC that starts an APC
 const ST = 0x5c; // "\", the byte after ESC that ends one
+const CAN = 0x18; // cancels a sequence, an APC included
+const SUB = 0x1a; // so does SUB
 const MARKER = 'rex1;';
 const MAX_CANDIDATE_BYTES = 64 * 1024; // give up on an APC that never ends
 
@@ -79,8 +81,8 @@ export const createRexStream = ({ nonce, onMessage, onResize, onTheme, onChildEx
           continue;
         }
 
-        const end = findStringTerminator(buffer, index + 2);
-        if (end < 0) {
+        const stop = findApcEnd(buffer, index + 2);
+        if (!stop) {
           if (buffer.length - index > MAX_CANDIDATE_BYTES) {
             index += 1; // not a bounded APC; let the parser see the ESC
             continue;
@@ -88,6 +90,14 @@ export const createRexStream = ({ nonce, onMessage, onResize, onTheme, onChildEx
           break; // wait for more bytes
         }
 
+        // Cut short: not a message, and the terminal reads on from the byte
+        // that cut it, which may start the next sequence.
+        if (!stop.terminated) {
+          index = stop.index;
+          continue;
+        }
+
+        const end = stop.index;
         const text = decode(buffer.subarray(index + 2, end));
         if (!text.startsWith(prefix)) {
           index = end + 2; // a program printed it, or another channel's
@@ -112,12 +122,19 @@ export const createRexStream = ({ nonce, onMessage, onResize, onTheme, onChildEx
   };
 };
 
-// ESC "\" ends an APC. A message is always ASCII, so scanning bytes is enough.
-const findStringTerminator = (buffer, from) => {
-  for (let index = from; index + 1 < buffer.length; index += 1) {
-    if (buffer[index] === ESC && buffer[index + 1] === ST) return index;
+// Where an APC that starts at `from` stops, as a terminal reads it: at ESC "\"
+// (terminated), or cut short by any other ESC, a CAN or a SUB. Null while it
+// may still go on. A message is ASCII JSON, which escapes control characters,
+// so scanning bytes is enough.
+const findApcEnd = (buffer, from) => {
+  for (let index = from; index < buffer.length; index += 1) {
+    const byte = buffer[index];
+    if (byte === CAN || byte === SUB) return { index, terminated: false };
+    if (byte !== ESC) continue;
+    if (index + 1 >= buffer.length) return null;
+    return { index, terminated: buffer[index + 1] === ST };
   }
-  return -1;
+  return null;
 };
 
 const concat = (...parts) => {
