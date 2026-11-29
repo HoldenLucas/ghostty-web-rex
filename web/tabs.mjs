@@ -7,6 +7,8 @@
 //
 // Kept apart from the page so it has no idea what a WebSocket is.
 
+import { PaneStep } from './layout.mjs';
+
 const CREATE_LABEL = '+';
 const CLOSE_LABEL = '×';
 
@@ -46,4 +48,42 @@ export const renderTabs = (element, windows, activeWindowId, handlers) => {
   create.onclick = handlers.onCreate;
 
   element.replaceChildren(...tabs, create);
+};
+
+const MODE_LABELS = { auto: 'auto', tiled: 'tiled', single: 'single' };
+const PREVIOUS_LABEL = '‹';
+const NEXT_LABEL = '›';
+
+// The pane controls at the end of the tab bar: which pane of how many when only
+// one shows, and the setting that picks tiled or single.
+//
+// @param {HTMLElement} element
+// @param {{setting: string, single: boolean, index: number, count: number}} state
+// @param {{onStep: (direction: string) => void, onMode: () => void}} handlers
+export const renderPaneControls = (element, state, handlers) => {
+  const button = (label, title, onclick) => {
+    const control = document.createElement('button');
+    control.className = 'pane-control';
+    control.textContent = label;
+    control.title = title;
+    control.onclick = onclick;
+    return control;
+  };
+
+  const mode = button(MODE_LABELS[state.setting] ?? state.setting, 'Panes: auto, tiled or single', handlers.onMode);
+  if (!state.single || state.count < 2) {
+    element.replaceChildren(mode);
+    return;
+  }
+
+  const position = document.createElement('span');
+  position.className = 'pane-position';
+  position.textContent = `${state.index + 1}/${state.count}`;
+
+  element.replaceChildren(
+    button(PREVIOUS_LABEL, 'Previous pane', () => handlers.onStep(PaneStep.PREVIOUS)),
+    position,
+    button(NEXT_LABEL, 'Next pane', () => handlers.onStep(PaneStep.NEXT)),
+    mode,
+  );
 };

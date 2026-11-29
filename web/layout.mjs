@@ -1,0 +1,57 @@
+// Which panes a window shows, and where. No DOM, so a check can drive it.
+//
+// A window holds layers, back to front: the tiled one that fills the window,
+// then floating ones. Each layer's layout is a tree of splits whose nodes carry
+// their rect as [x, y, w, h] fractions of the window (session.view).
+
+export const PaneMode = Object.freeze({
+  AUTO: 'auto', // tiled on a wide screen, single on a narrow one
+  TILED: 'tiled', // every pane, laid out as the server says
+  SINGLE: 'single', // the focused pane alone, filling the window
+});
+
+// Which way to step focus when only one pane shows.
+export const PaneStep = Object.freeze({ NEXT: 'next', PREVIOUS: 'previous' });
+
+// Below this, panes get too narrow to read: a phone in portrait or a split
+// browser window.
+export const TILED_MIN_WIDTH_PX = 900;
+
+export const FULL_RECT = Object.freeze([0, 0, 1, 1]);
+
+const MINIMIZED = 'minimized';
+
+export const modeFor = (setting, widthPx) => {
+  if (setting !== PaneMode.AUTO) return setting;
+  return widthPx >= TILED_MIN_WIDTH_PX ? PaneMode.TILED : PaneMode.SINGLE;
+};
+
+// Every leaf of a layout, in layout order.
+const leavesOf = (node) => {
+  if (!node) return [];
+  if (node.split) return [...leavesOf(node.split.before), ...leavesOf(node.split.after)];
+  return [node];
+};
+
+/**
+ * The panes to draw for a window, back to front.
+ *
+ * @param {object | undefined} window A window from session.view.
+ * @param {string} mode PaneMode.TILED or PaneMode.SINGLE.
+ * @returns {{blockId: string, rect: number[], layer: number}[]}
+ */
+export const panesOf = (window, mode) => {
+  if (!window) return [];
+
+  // A zoomed block fills the window, whichever layer it lives in.
+  const alone = window.zoomed_block_id ?? (mode === PaneMode.SINGLE ? window.focused_block_id : null);
+  if (alone) return [{ blockId: alone, rect: FULL_RECT, layer: 0 }];
+  if (mode === PaneMode.SINGLE) return [];
+
+  // TODO: a block zoomed in the tiled layer while focus is in a floating one
+  // (tiled_zoomed_block_id without zoomed_block_id) draws its whole layer.
+  return (window.layers ?? []).flatMap((layer, index) => {
+    if (layer.state === MINIMIZED) return [];
+    return leavesOf(layer.layout).map((leaf) => ({ blockId: leaf.block_id, rect: leaf.rect, layer: index }));
+  });
+};

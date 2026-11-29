@@ -1,5 +1,5 @@
-// Check what the page does when the last tab closes: the terminal must go with
-// it, not stay behind showing a shell that no longer exists.
+// Check what the page does when the last tab closes: its pane must go with it,
+// not stay behind showing a shell that no longer exists.
 //
 //   node check-follow.mjs              # a session this check makes and removes
 //   node check-follow.mjs 'session:x'  # a specific one, left as it was
@@ -9,6 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { createFollower } from './web/follow.mjs';
+import { PaneMode } from './web/layout.mjs';
 import { RexClient } from './web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
@@ -27,10 +28,17 @@ const wasm = await WebAssembly.compile(readFileSync(VENDOR + 'ghostty-vt.wasm'))
 const instance = await WebAssembly.instantiate(wasm, { env: { log: () => {} } });
 const terminal = new Ghostty(instance).createTerminal(COLUMNS, ROWS);
 
-const rex = new RexClient(ENDPOINT, {
-  onVt: (vt) => terminal.write(vt),
-  onResize: ({ cols, rows }) => terminal.resize(cols, rows),
-  onError: (error) => console.error('stream:', error.message),
+const rex = new RexClient(ENDPOINT, { onVt: () => {}, onResize: () => {} });
+
+// The page's one pane, with no DOM.
+let disposed = false;
+const createPane = () => ({
+  terminal,
+  place: () => {},
+  setFocused: () => {},
+  dispose: () => {
+    disposed = true;
+  },
 });
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
@@ -72,7 +80,7 @@ const ownSessionId =
   ).session_id;
 await rex.attach(ownSessionId);
 
-const { follow } = createFollower({ rex, terminal, drawTabs: () => {} });
+const { follow, panes } = createFollower({ rex, createPane, drawTabs: () => {}, mode: () => PaneMode.TILED });
 
 await follow();
 const MARKER = 'closing-the-last-tab';
@@ -84,10 +92,10 @@ await rex.closeWindow(only);
 await follow();
 
 assert.deepEqual((await rex.view()).windows ?? [], [], 'the session has no tabs left');
-assert.ok(!screenText().includes(MARKER), 'the closed tab is cleared off the screen');
-assert.equal(terminal.getScrollbackLength(), 0, 'the closed tab leaves no scrollback behind');
+assert.equal(panes().size, 0, 'no pane is left drawing');
+assert.ok(disposed, "the closed tab's pane is disposed");
 
 // A session this check made is its to remove; one it was given is not.
 if (!process.argv[2]) await rex.call('session.destroy', { session_id: ownSessionId }).catch(() => {});
 rex.close();
-console.log(`follow ok: closing the last tab cleared the screen in ${ownSessionId}`);
+console.log(`follow ok: closing the last tab disposed its pane in ${ownSessionId}`);
