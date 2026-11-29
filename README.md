@@ -94,7 +94,8 @@ Worth knowing:
 
 - The stream opens with a **binary** snapshot, not VT. Without a snapshot decoder
   the page restores the screen with `com.superlogical.terminal.format --format=vt`
-  and drops the snapshot instead.
+  and drops the snapshot instead. It reads the screen only after the snapshot has
+  passed: output printed in between would be in neither.
 - A stream that ends (`1000`, `1001`, `4000`) is a pane ending, not an error.
 - ghostty-web 0.4.0 gives a new terminal the memory of one freed before it,
   screen included, so `follow.mjs` resets each pane's terminal before restoring
@@ -146,6 +147,7 @@ nix flake check         # the theme option, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab disposes its pane
 node check-panes.mjs    # live: panes, their sizes, single mode
+node check-latency.mjs  # live: a new tab's first prompt over a slow link
 REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs
 ```
 

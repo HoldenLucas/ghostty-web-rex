@@ -49,20 +49,29 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
   let queue = Promise.resolve();
   let keyboardBlockId; // the pane last given the keyboard
 
-  // Restore a new pane's screen, size its block, then let its stream take over.
+  // Open a new pane's stream, restore its screen, then size its block.
+  //
+  // The stream opens first: its snapshot is the only record of output printed
+  // before it, and the page cannot read that format. Read the screen once the
+  // snapshot has passed and drop the output held until then, which the screen
+  // already shows. Reading the screen first lost whatever came in between, such
+  // as a new shell's first prompt.
+  // TODO: decode the snapshot instead, once libghostty's WASM build can load
+  // one; that would also close the gap between the screen and its reply.
   const restore = async (blockId, entry) => {
     const { ticket } = await rex.ticket(blockId);
-    const { content } = await rex.screen(SCREEN_EXTRAS, blockId);
     if (entry.hidden) return;
 
     const { terminal } = entry.pane;
-    terminal.write(FRESH_TERMINAL);
-    terminal.write(content);
-    await rex.resize(terminal.cols, terminal.rows, blockId);
-    if (entry.hidden) return;
+    let restored = false;
+    let live;
+    const snapshotPassed = new Promise((resolve) => (live = resolve));
 
     entry.stream = rex.streamBlock(ticket, {
-      onVt: (vt) => terminal.write(vt),
+      onLive: live,
+      onVt: (vt) => {
+        if (restored) terminal.write(vt);
+      },
       onResize: ({ cols, rows }) => terminal.resize(cols, rows),
       onError: (error) => console.error(`stream ${blockId}:`, error.message),
     });
@@ -76,6 +85,22 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
         hide(blockId);
         setTimeout(follow, retryMs);
       });
+
+    // A stream that ends before its snapshot passes is handled above.
+    await Promise.race([snapshotPassed, entry.stream.done.catch(() => {})]);
+    if (entry.hidden) return;
+
+    const { content } = await rex.screen(SCREEN_EXTRAS, blockId);
+    if (entry.hidden) return;
+    terminal.write(FRESH_TERMINAL);
+    terminal.write(content);
+    restored = true;
+
+    // The pane's size, not the terminal's: the stream has sized the terminal to
+    // whatever the block was.
+    const { cols, rows } = entry.pane.fitted();
+    terminal.resize(cols, rows);
+    await rex.resize(cols, rows, blockId);
   };
 
   // A pane that fails to open is dropped rather than left blank, so the next

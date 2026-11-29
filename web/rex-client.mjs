@@ -252,7 +252,8 @@ export class RexClient {
    * stream ends. Several can run at once, one per pane.
    *
    * @param {string} ticket From select() or ticket().
-   * @param {object} handlers onVt, onResize, onExit and onError, as for the constructor.
+   * @param {object} handlers onVt, onResize, onExit and onError, as for the
+   *   constructor, and onLive: the snapshot has passed and live output follows.
    * @returns {{done: Promise<void>, close: () => void}}
    */
   streamBlock(ticket, handlers) {
@@ -303,6 +304,7 @@ export class RexClient {
           snapshotPending = false;
           const rest = snapshot.subarray(length ?? 0);
           snapshot = new Uint8Array(0);
+          handlers.onLive?.();
           emit(handlers, stream.push(rest));
           return;
         }
