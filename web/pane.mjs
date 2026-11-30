@@ -17,6 +17,7 @@ import {
   wheelRoute,
 } from './wheel.mjs';
 import { TouchGesture, createTouchScroller } from './touch.mjs';
+import { MouseAction, MouseRoute, createMotionFilter, mousePayload, mouseRoute } from './mouse.mjs';
 
 const PERCENT = 100;
 
@@ -133,6 +134,50 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus,
     if (event.pointerType === POINTER_TOUCH) return;
     pick();
   });
+
+  // Mouse buttons and motion go to a program that asked for them (mouse.mjs);
+  // otherwise ghostty-web selects on the page. Touch is handled below.
+  // TODO: a tap as a click, for a program on a phone.
+  const reportsMouse = (event) =>
+    event.pointerType !== POINTER_TOUCH &&
+    mouseRoute({ reporting: MOUSE_REPORTING_MODES.some((mode) => terminal.getMode(mode)), shift: event.shiftKey }) ===
+      MouseRoute.REPORT;
+  const cellOf = (event) => {
+    const { width, height } = terminal.renderer.getMetrics();
+    const bounds = element.getBoundingClientRect();
+    return cellAt(event.clientX - bounds.left, event.clientY - bounds.top, width, height, terminal.cols, terminal.rows);
+  };
+  const sendMouse = (action, event, cell = cellOf(event)) =>
+    rex
+      .mouse(mousePayload({ action, button: event.button, buttons: event.buttons, cell, mods: heldModsOf(event) }), blockId)
+      .catch(report('mouse'));
+  const motion = createMotionFilter();
+  // A press the program saw gets its release, even if shift or its modes changed.
+  let reportedPress = false;
+
+  element.addEventListener('pointerdown', (event) => {
+    if (!reportsMouse(event)) return;
+    reportedPress = true;
+    // No mousedown follows, so ghostty-web starts no selection; capture keeps a
+    // drag that leaves the pane coming here.
+    event.preventDefault();
+    element.setPointerCapture(event.pointerId);
+    motion.reset();
+    sendMouse(MouseAction.PRESS, event);
+  });
+  element.addEventListener('pointermove', (event) => {
+    if (!reportsMouse(event)) return;
+    const cell = cellOf(event);
+    if (motion(cell, event.buttons)) sendMouse(MouseAction.MOTION, event, cell);
+  });
+  element.addEventListener('pointerup', (event) => {
+    if (!reportedPress && !reportsMouse(event)) return;
+    reportedPress = false;
+    motion.reset();
+    sendMouse(MouseAction.RELEASE, event);
+  });
+  // The right button is the program's, not the browser's menu.
+  element.addEventListener('contextmenu', (event) => reportsMouse(event) && event.preventDefault());
 
   // A one-finger drag scrolls as the wheel would, so it takes the wheel's route
   // above; a pinch is left to the browser.

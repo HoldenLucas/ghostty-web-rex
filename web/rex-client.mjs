@@ -431,6 +431,16 @@ export class RexClient {
 
   // One step of the mouse wheel, which the server turns into a mouse report
   // for a program that asked for them.
+  // A mouse button or motion, which the server turns into a mouse report for a
+  // program that asked for them (mouse.mjs).
+  mouse(payload, blockId = this.#blockId) {
+    return this.call('block.event', {
+      session_id: this.#sessionId,
+      block_id: blockId,
+      event: { type: 'mouse', payload },
+    });
+  }
+
   wheel(payload, blockId = this.#blockId) {
     return this.call('block.event', {
       session_id: this.#sessionId,
