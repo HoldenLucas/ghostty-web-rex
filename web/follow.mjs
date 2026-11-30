@@ -169,6 +169,17 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
     return queue;
   };
 
+  // Open every drawn pane afresh, as after a reconnect: a stream from before
+  // may have died without closing (a phone asleep) and would never draw again.
+  const reopen = () => {
+    const rerun = async () => {
+      for (const blockId of [...shown.keys()]) hide(blockId);
+      await run();
+    };
+    queue = queue.then(rerun, rerun);
+    return queue;
+  };
+
   // Claim every drawn block again, as when the page comes back into view after
   // another client took them, and size each to its pane: that client resized
   // it, and the stream resized the terminal to match.
@@ -184,5 +195,5 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
     );
   };
 
-  return { follow, claim, panes: () => new Map([...shown].map(([blockId, { pane }]) => [blockId, pane])) };
+  return { follow, claim, reopen, panes: () => new Map([...shown].map(([blockId, { pane }]) => [blockId, pane])) };
 };
