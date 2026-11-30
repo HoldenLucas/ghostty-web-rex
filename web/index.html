@@ -201,6 +201,8 @@
         box-sizing: border-box;
         overflow: hidden;
         border: 1px solid var(--tab-bar);
+        /* Drags scroll the terminal (touch.mjs), not the page. */
+        touch-action: none;
       }
 
       .pane[data-focus='focused'] {

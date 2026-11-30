@@ -15,8 +15,10 @@ import {
   wheelPayload,
   wheelRoute,
 } from './wheel.mjs';
+import { TouchGesture, createTouchScroller } from './touch.mjs';
 
 const PERCENT = 100;
+const POINTER_TOUCH = 'touch'; // PointerEvent.pointerType
 
 /**
  * @param {object} deps
@@ -89,10 +91,57 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
     return true;
   });
 
-  element.addEventListener('pointerdown', () => {
+  const pick = () => {
     terminal.focus();
     onFocus(blockId);
+  };
+
+  // A touch picks the pane only once it ends as a tap (below): picking raises
+  // the phone's keyboard, which a scroll must not.
+  element.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === POINTER_TOUCH) return;
+    pick();
   });
+
+  // A one-finger drag scrolls as the wheel would, so it takes the wheel's route
+  // above; a pinch is left to the browser.
+  const scroller = createTouchScroller();
+  element.addEventListener(
+    'touchstart',
+    (event) => {
+      if (event.touches.length !== 1) return;
+      scroller.start(event.touches[0].clientY);
+    },
+    { capture: true, passive: true },
+  );
+  element.addEventListener(
+    'touchmove',
+    (event) => {
+      if (event.touches.length !== 1) return;
+      event.preventDefault();
+      const { clientX, clientY } = event.touches[0];
+      const deltaY = scroller.move(clientY);
+      if (deltaY === 0) return;
+      element.dispatchEvent(
+        new WheelEvent('wheel', { deltaY, deltaMode: WheelEvent.DOM_DELTA_PIXEL, clientX, clientY, cancelable: true }),
+      );
+    },
+    { capture: true, passive: false },
+  );
+  // Captured, so a scroll's end never reaches ghostty-web's own touchend, which
+  // would focus the keyboard.
+  element.addEventListener(
+    'touchend',
+    (event) => {
+      if (event.touches.length > 0) return;
+      if (scroller.end() === TouchGesture.SCROLL) {
+        event.stopPropagation();
+        return;
+      }
+      pick();
+    },
+    { capture: true },
+  );
 
   return {
     terminal,
