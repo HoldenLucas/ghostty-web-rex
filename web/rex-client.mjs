@@ -34,6 +34,8 @@ const CLOSED_STREAM_CODES = new Set([CLOSE_NORMAL, CLOSE_KEEPALIVE, CLOSE_BLOCK_
 const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 
 const CONTROL_CLOSE = 'control closed';
+const CONTROL_DOWN = 'control not connected';
+const PROBE_TIMEOUT = 'control stopped answering';
 const STREAM_CLOSE = 'stream closed';
 
 export class RexClient {
@@ -54,6 +56,8 @@ export class RexClient {
    * @param {(event: object) => void} [handlers.onEvent] Server events, so the page
    *   can follow changes another client made.
    * @param {() => void} [handlers.onExit] The terminal's program exited.
+   * @param {(error: Error) => void} [handlers.onDisconnect] The control
+   *   connection dropped after it was up; connect and attach again to go on.
    * @param {(error: Error) => void} [handlers.onError]
    */
   constructor(endpoint, handlers) {
@@ -76,9 +80,11 @@ export class RexClient {
   // The control connection, opened up to the point where it can take calls.
   connect() {
     return new Promise((resolve, reject) => {
-      this.#socket = new WebSocket(`${this.url}/api/control`, [CONTROL_PROTOCOL]);
-      this.#socket.onopen = () =>
-        this.#socket.send(
+      const socket = new WebSocket(`${this.url}/api/control`, [CONTROL_PROTOCOL]);
+      this.#socket = socket;
+      let welcomed = false;
+      socket.onopen = () =>
+        socket.send(
           JSON.stringify({
             type: 'hello',
             api_revision: API_REVISION,
@@ -86,15 +92,54 @@ export class RexClient {
             client: { kind: 'app', platform: 'web', name: 'ghostty-web-rex', version: '0.1.0' },
           }),
         );
-      this.#socket.onmessage = ({ data }) => {
+      socket.onmessage = ({ data }) => {
         const message = JSON.parse(data);
-        if (message.type === 'welcome') resolve(this);
-        else if (message.type === 'response') this.#settle(message);
+        if (message.type === 'welcome') {
+          welcomed = true;
+          resolve(this);
+        } else if (message.type === 'response') this.#settle(message);
         else if (message.type === 'event') this.#handlers.onEvent?.(message.payload);
       };
-      this.#socket.onclose = ({ code, reason }) =>
-        reject(new Error(`${CONTROL_CLOSE} ${code} ${reason}`));
+      socket.onclose = ({ code, reason }) => {
+        const error = new Error(`${CONTROL_CLOSE} ${code} ${reason}`);
+        if (welcomed) this.#drop(socket, error);
+        else reject(error);
+      };
     });
+  }
+
+  // A dropped connection fails what waits on it, so no caller hangs, and tells
+  // the page once. A connection replaced since is no longer the page's concern.
+  #drop(socket, error) {
+    if (socket !== this.#socket) return;
+    this.#socket = undefined;
+    socket.onclose = socket.onmessage = null;
+    socket.close();
+
+    const requests = [...this.#requests.values()];
+    this.#requests.clear();
+    for (const request of requests) request.reject(error);
+    this.#handlers.onDisconnect?.(error);
+  }
+
+  /**
+   * Check the control connection answers. One can die without closing, as
+   * when a phone sleeps: the socket still says it is open and nothing returns.
+   * No answer within timeoutMs drops it, as a close would.
+   */
+  async probe(timeoutMs) {
+    const socket = this.#socket;
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(PROBE_TIMEOUT)), timeoutMs);
+    });
+    try {
+      await Promise.race([this.call('session.view', { session_id: this.#sessionId }), timeout]);
+    } catch (error) {
+      if (error.message === PROBE_TIMEOUT) this.#drop(socket, error);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   #settle({ id, payload, error }) {
@@ -106,6 +151,7 @@ export class RexClient {
   }
 
   call(method, payload) {
+    if (this.#socket?.readyState !== WebSocket.OPEN) return Promise.reject(new Error(CONTROL_DOWN));
     const id = String(this.#nextId++);
     return new Promise((resolve, reject) => {
       this.#requests.set(id, { resolve, reject });
@@ -351,9 +397,12 @@ export class RexClient {
     return this.terminal('resize', { columns, rows }, blockId);
   }
 
+  // A close asked for is not a drop: the page hears nothing of it.
   close() {
     this.#stream?.close();
-    this.#socket?.close(CLOSE_NORMAL);
+    const socket = this.#socket;
+    this.#socket = undefined;
+    socket?.close(CLOSE_NORMAL);
   }
 }
 

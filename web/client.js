@@ -9,6 +9,7 @@ import { DEFAULT_WASM_URL, loadGhostty } from './ghostty.mjs';
 import { setComposing } from './keys.mjs';
 import { PaneMode, modeFor, panesOf } from './layout.mjs';
 import { paneFactory } from './pane.mjs';
+import { Link, createReconnector } from './reconnect.mjs';
 import { RexClient } from './rex-client.mjs';
 import { renderPaneControls, renderTabs } from './tabs.mjs';
 import { TERMINAL_THEME } from './theme.mjs';
@@ -29,6 +30,10 @@ for (const name of CHROME_COLOURS) {
 // Switching tabs arrives as a burst of events; one redraw is enough for all of
 // them.
 const REFRESH_DELAY_MS = 50;
+
+// How long a page back in view waits for the server to answer before it takes
+// the connection for dead and makes a new one.
+const PROBE_MS = 3000;
 
 // Comic Code ships with the page (see the @font-face rules in index.html), so
 // every device on the tailnet draws the same cells; the installed copy is the
@@ -105,6 +110,11 @@ const main = async () => {
     onVt: () => {},
     onResize: () => {},
     onError: (error) => console.error(error),
+    onDisconnect: (error) => {
+      console.error(error);
+      setStatus('reconnecting');
+      reconnector.lost();
+    },
     // Another client can add, close or switch tabs, so follow the server rather
     // than assume this page is the only one driving.
     onEvent: (event) => {
@@ -150,7 +160,7 @@ const main = async () => {
   };
 
   // Read the session, draw its tabs, and follow the active window's panes.
-  const { follow, claim } = createFollower({
+  const { follow, claim, reopen } = createFollower({
     rex,
     createPane,
     mode: () => {
@@ -168,11 +178,14 @@ const main = async () => {
     },
   });
 
-  const runFollow = () =>
-    follow().catch((error) => {
-      console.error(error);
-      setStatus(error.message, 'down');
-    });
+  // While the connection is away, follows fail until it comes back, and coming
+  // back follows again.
+  const followFailed = (error) => {
+    console.error(error);
+    if (reconnector.link() !== Link.UP) return;
+    setStatus(error.message, 'down');
+  };
+  const runFollow = () => follow().catch(followFailed);
 
   // Server events arrive in bursts, so the redraw waits for the burst to end.
   const refresh = () => {
@@ -187,6 +200,27 @@ const main = async () => {
     action()
       .catch((error) => console.error(error))
       .then(runFollow);
+
+  // Another client may have claimed these blocks while the page was away, and a
+  // block draws at its owner's size.
+  const reclaim = () => claim().catch((error) => console.error('claim:', error.message));
+
+  // A dropped connection comes back to the same session, and the panes its
+  // streams took down open again.
+  const reconnector = createReconnector({
+    connect: async () => {
+      await rex.connect();
+      await rex.attach(rex.sessionId);
+    },
+    onUp: () => {
+      setStatus('live', 'up');
+      reopen().catch(followFailed).then(reclaim);
+    },
+    onWait: (ms, error) => {
+      console.error(error);
+      setStatus(`reconnecting in ${Math.ceil(ms / 1000)}s`);
+    },
+  });
 
   await rex.connect();
   // ?session= picks a session; without it the server chooses.
@@ -204,12 +238,19 @@ const main = async () => {
     refresh();
   });
 
-  // Another client may have claimed these blocks while the page was away, and a
-  // block draws at its owner's size.
-  const reclaim = () => claim().catch((error) => console.error('claim:', error.message));
-  window.addEventListener('focus', reclaim);
+  // A page back in view, or a network back, may hold a connection that died
+  // without closing (a phone asleep): check it, or retry at once if it is known
+  // to be down.
+  const wake = () => {
+    if (reconnector.link() !== Link.UP) return reconnector.wake();
+    rex.probe(PROBE_MS).then(() => {
+      if (reconnector.link() === Link.UP) reclaim();
+    });
+  };
+  window.addEventListener('focus', wake);
+  window.addEventListener('online', wake);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') reclaim();
+    if (document.visibilityState === 'visible') wake();
   });
 
   setStatus('live', 'up');
