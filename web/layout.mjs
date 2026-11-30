@@ -51,15 +51,20 @@ export const panesOf = (window, mode) => {
   if (!window) return [];
   const creators = creatorsOf(window);
 
-  // A zoomed block fills the window, whichever layer it lives in.
-  const alone = window.zoomed_block_id ?? (mode === PaneMode.SINGLE ? window.focused_block_id : null);
-  if (alone) return [{ blockId: alone, creator: creators.get(alone), rect: FULL_RECT, layer: 0 }];
-  if (mode === PaneMode.SINGLE) return [];
+  const zoomed = window.zoomed_block_id;
+  const fill = (blockId) => ({ blockId, creator: creators.get(blockId), rect: FULL_RECT, layer: 0 });
+
+  // A block zoomed in the tiled layer fills the window behind the floating
+  // layers; one zoomed in a floating layer fills it in front of everything.
+  const tiledZoom = zoomed && zoomed === window.tiled_zoomed_block_id;
+  if (zoomed && (!tiledZoom || mode === PaneMode.SINGLE)) return [fill(zoomed)];
+  if (mode === PaneMode.SINGLE) return window.focused_block_id ? [fill(window.focused_block_id)] : [];
 
   // TODO: a block zoomed in the tiled layer while focus is in a floating one
   // (tiled_zoomed_block_id without zoomed_block_id) draws its whole layer.
   return (window.layers ?? []).flatMap((layer, index) => {
     if (layer.state === MINIMIZED) return [];
+    if (tiledZoom && index === 0) return [fill(zoomed)];
     return leavesOf(layer.layout).map((leaf) => ({
       blockId: leaf.block_id,
       creator: creators.get(leaf.block_id),

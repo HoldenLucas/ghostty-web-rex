@@ -145,7 +145,8 @@ node check-osc.mjs      # palette handling, no server needed
 node check-layout.mjs   # which panes draw where, no server needed
 node check-follower.mjs # retries, reclaiming, keyboard focus, no server needed
 node check-wheel.mjs    # where the mouse wheel goes and how far, no server needed
-nix flake check         # the theme option, no server needed
+nix flake check         # the theme option and the Hegel tests, no server needed
+npm install && npm test # the Hegel property tests in tests/, no server needed
 node check-tabs.mjs     # live: the tab bar matches the session
 node check-follow.mjs   # live: closing the last tab disposes its pane
 node check-panes.mjs    # live: panes, their sizes, single mode
@@ -160,6 +161,26 @@ ghostty-web's files, which the Nix package installs:
 npm pack ghostty-web && tar xzf ghostty-web-*.tgz
 mkdir -p web/vendor && cp package/dist/ghostty-web.js package/ghostty-vt.wasm web/vendor/
 ```
+
+### Bombadil
+
+`bombadil/spec.ts` is a [Bombadil](https://github.com/antithesishq/bombadil)
+spec: it clicks the tab bar, the pane controls and the panes, scrolls the wheel
+over them, and checks what the page shows (the status dot never goes down, one
+active tab, one focused pane, single mode shows one pane, panes stay in their
+area and don't overlap). It never types: the panes are real shells.
+
+```sh
+REX_ENDPOINT=https://rex-yourhost.example.ts.net \
+PAGE_ORIGIN=https://ghostty-web.example.ts.net \
+nix run .#bombadil -- 10m
+```
+
+It runs against a live server, in a session it makes and removes. The server
+only takes the page from an origin it allows, so `PAGE_ORIGIN` must be one of
+`services.rex.webSocketOriginPatterns`; `bombadil/run.sh` serves the page
+locally under that name to a headless Chromium. Exit code 2 means a property
+failed; the trace path it prints opens with `bombadil browser inspect`.
 
 ## Not done yet
 

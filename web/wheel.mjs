@@ -22,6 +22,10 @@ export const deltaModeOf = (event) => DOM_DELTA_MODES[event.deltaMode] ?? DeltaM
 // that many reports lags behind the wheel.
 export const MAX_STEPS_PER_EVENT = 5;
 
+// Pixel deltas summed in floating point fall a hair short of whole lines (ten
+// 0.1s make 0.9999999999999999); count those as reached.
+const WHOLE_LINE_TOLERANCE = 1e-9;
+
 // DEC private modes the route depends on.
 export const MOUSE_REPORTING_MODES = [9, 1000, 1002, 1003];
 export const ALTERNATE_SCREEN_MODES = [47, 1047, 1049];
@@ -46,10 +50,13 @@ export const createWheelStepper = () => {
 
   return (delta, mode, cellHeightPx, rows) => {
     const lines = mode === DeltaMode.LINE ? delta : mode === DeltaMode.PAGE ? delta * rows : delta / cellHeightPx;
+    // A sideways trackpad scroll reports no vertical delta; it must not drop
+    // what the vertical scroll carried so far.
+    if (lines === 0) return 0;
     if (Math.sign(lines) !== Math.sign(carried)) carried = 0;
 
     const total = carried + lines;
-    const steps = Math.trunc(total) || 0; // no -0
+    const steps = Math.trunc(total + Math.sign(total) * WHOLE_LINE_TOLERANCE) || 0; // no -0
     carried = total - steps;
 
     if (Math.abs(steps) <= MAX_STEPS_PER_EVENT) return steps;
@@ -58,10 +65,11 @@ export const createWheelStepper = () => {
   };
 };
 
-// The cell under the pointer, counted from 0 at the top left.
-export const cellAt = (offsetX, offsetY, cellWidthPx, cellHeightPx) => ({
-  x: Math.max(0, Math.floor(offsetX / cellWidthPx)),
-  y: Math.max(0, Math.floor(offsetY / cellHeightPx)),
+// The cell under the pointer, counted from 0 at the top left. The padding past
+// the last column or row counts as that column or row.
+export const cellAt = (offsetX, offsetY, cellWidthPx, cellHeightPx, cols, rows) => ({
+  x: Math.min(cols - 1, Math.max(0, Math.floor(offsetX / cellWidthPx))),
+  y: Math.min(rows - 1, Math.max(0, Math.floor(offsetY / cellHeightPx))),
 });
 
 // One step of a block.event wheel payload. Shape from Rex's input.WheelEvent;
