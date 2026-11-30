@@ -86,6 +86,17 @@ Beneath the configuration file the page binds `ctrl+shift+o` to split right
 and `ctrl+shift+e` to split down. The browser keeps `ctrl+shift+w`, so closing
 has no key of its own.
 
+## Mouse
+
+A program that asked for mouse reports, such as vim or htop, gets the mouse:
+every button, drags and motion as it asked, with the modifiers held. Hold
+shift to select on the page instead. Otherwise a drag selects on the page and
+copies, a double click takes a word, and ctrl or cmd opens a link.
+
+The wheel goes the same way: a program that asked for mouse reports gets them,
+a full-screen program without them gets arrow keys, and a shell scrolls the
+page's scrollback.
+
 ## Phones
 
 Where the pointer is a finger, a bar under the panes adds the keys a phone's
@@ -212,9 +223,8 @@ failed; the trace path it prints opens with `bombadil browser inspect`.
   ghostty-web has no image support.
 - Blocks that are not terminals (file copy, onboarding, tunnels) leave their
   space empty.
-- No mouse clicks, drags or selection. The wheel works: a program that asked
-  for mouse reports gets them, a full-screen program without them gets arrow
-  keys, and a shell scrolls the page's scrollback.
+- On a phone, a tap is never a click, so a program that asked for the mouse
+  can't be clicked there.
 - Key binding modes (`client.mode.enter`) are not implemented; bindings in a
   mode never run.
 
