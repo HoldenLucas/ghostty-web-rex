@@ -252,6 +252,40 @@ export class RexClient {
     return this.call('session.own_block', { session_id: this.#sessionId, block_ids: blockIds, mode: 'take' });
   }
 
+  // A new block of flavor beside anchorId, which takes the focus.
+  newSplit(anchorId, { direction, side }, flavor) {
+    return this.call('session.new_split', {
+      session_id: this.#sessionId,
+      anchor_id: anchorId,
+      direction,
+      side,
+      layout: { block: { flavor } },
+      focus: true,
+    });
+  }
+
+  closeBlock(blockId) {
+    return this.call('block.close', {
+      session_id: this.#sessionId,
+      block_id: blockId,
+      undoable: true, // a person closed it, so client.undo_close can bring it back
+    });
+  }
+
+  // The keymap, with the actions this client performs and its own default
+  // bindings beneath the configuration file's.
+  keymap(actions, defaults) {
+    return this.call('client.keymap', { actions, defaults });
+  }
+
+  // Answer a client_perform_requested event: a result, or an error with a code.
+  reply(callId, { result = null, error } = {}) {
+    return this.call('client.reply', {
+      call_id: callId,
+      ...(error ? { error: { code: error.code ?? 'internal', message: error.message } } : { result }),
+    });
+  }
+
   closeWindow(windowId) {
     return this.call('session.close_window', {
       session_id: this.#sessionId,
@@ -371,8 +405,20 @@ export class RexClient {
     });
   }
 
-  key(key, blockId = this.#blockId) {
-    return this.call('client.key', { session_id: this.#sessionId, block_id: blockId, key });
+  // prefix: the keys of a sequence before this one, for a Lua binding on the
+  // sequence (client.key in llms.txt).
+  key(key, blockId = this.#blockId, prefix = []) {
+    return this.call('client.key', {
+      session_id: this.#sessionId,
+      block_id: blockId,
+      key,
+      ...(prefix.length ? { prefix } : {}),
+    });
+  }
+
+  // Text typed as a whole, such as a phone keyboard's word, rather than as keys.
+  write(text, blockId = this.#blockId) {
+    return this.terminal('write', { data: text }, blockId);
   }
 
   paste(text, blockId = this.#blockId) {

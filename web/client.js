@@ -4,14 +4,17 @@
 // which panes to draw in layout.mjs and follow.mjs, and one pane's terminal in
 // pane.mjs. What is left here is wiring them to the window.
 
+import { CLIENT_ACTIONS, DEFAULT_BINDINGS, PaneAction, performAction } from './actions.mjs';
 import { createFollower } from './follow.mjs';
 import { DEFAULT_WASM_URL, loadGhostty } from './ghostty.mjs';
+import { createStickyMods, charKey } from './keybar.mjs';
 import { setComposing } from './keys.mjs';
+import { FORWARD_ACTION, Outcome, createKeymap } from './keymap.mjs';
 import { PaneMode, modeFor, panesOf } from './layout.mjs';
 import { paneFactory } from './pane.mjs';
 import { Link, createReconnector } from './reconnect.mjs';
 import { RexClient } from './rex-client.mjs';
-import { renderPaneControls, renderTabs } from './tabs.mjs';
+import { renderKeyBar, renderPaneControls, renderTabs } from './tabs.mjs';
 import { TERMINAL_THEME } from './theme.mjs';
 
 // The page and the server are different hosts: the page is static and the server
@@ -26,6 +29,14 @@ const CHROME_COLOURS = ['background', 'foreground', 'white', 'green', 'red'];
 for (const name of CHROME_COLOURS) {
   document.documentElement.style.setProperty(`--${name}`, TERMINAL_THEME[name]);
 }
+
+const KEY_REPEAT = 'repeat'; // client.key's action for a held key
+
+// This client's own layer of key bindings, beneath the configuration file.
+const DEFAULT_LAYER = 'web';
+// What a binding can ask of this client: its own actions, and sending a key on
+// to a Lua function.
+const PERFORMABLE = new Set([...CLIENT_ACTIONS.map(({ name }) => name), FORWARD_ACTION]);
 
 // Switching tabs arrives as a burst of events; one redraw is enough for all of
 // them.
@@ -58,6 +69,7 @@ const status = document.getElementById('status');
 const tabBar = document.getElementById('tabs');
 const paneControls = document.getElementById('pane-controls');
 const paneArea = document.getElementById('terminal');
+const keyBar = document.getElementById('keybar');
 
 // Storage can be missing or throw (private windows, blocked site data); the
 // setting then lasts as long as the page.
@@ -103,6 +115,10 @@ const main = async () => {
   let refreshTimer;
   let paneSetting = readPaneSetting();
   const currentMode = () => modeFor(paneSetting, paneArea.clientWidth);
+  // The active window's focused block, as the last follow drew it.
+  let focusedBlockId;
+  // Bindings for this client's actions; none until the server sends them.
+  let keymap = createKeymap([], PERFORMABLE);
 
   // Panes stream on their own connections; this client's handlers only carry
   // events.
@@ -119,8 +135,62 @@ const main = async () => {
     // than assume this page is the only one driving.
     onEvent: (event) => {
       if (event.type === 'session_event' && WATCHED_EVENTS.has(event.payload.event.type)) refresh();
+      if (event.type === 'keymap_changed') loadKeymap();
+      if (event.type === 'client_perform_requested') performFor(event.payload);
     },
   });
+
+  // An action of this client's own, on the focused pane unless it names another.
+  // The layout changes, so follow it at once.
+  const perform = (request) => performAction(rex, { blockId: focusedBlockId, ...request }).finally(runFollow);
+
+  // Another client asked, as `rex do pane.split` does; it waits for the answer.
+  const performFor = ({ call_id: callId, action, args, block_id: blockId }) =>
+    perform({ action, args, ...(blockId ? { blockId } : {}) })
+      .then(
+        () => rex.reply(callId),
+        (error) => rex.reply(callId, { error }),
+      )
+      .catch((error) => console.error('reply:', error.message));
+
+  // Declare the actions, which client.perform needs on each connection, and take
+  // the bindings for them.
+  const loadKeymap = () =>
+    rex
+      .keymap(CLIENT_ACTIONS, [{ name: DEFAULT_LAYER, bindings: DEFAULT_BINDINGS }])
+      .then(({ bindings }) => (keymap = createKeymap(bindings ?? [], PERFORMABLE)))
+      .catch((error) => console.error('keymap:', error.message));
+
+  // Ctrl and Alt from the key bar, held for the next key from anywhere.
+  const sticky = createStickyMods((held) => drawKeyBar(held));
+
+  // A key a binding takes runs its action; the rest go to the pane's block.
+  const routeKey = (pressed, blockId) => {
+    const key = sticky.apply(pressed);
+    const outcome = keymap.feed(key);
+    if (outcome.type === Outcome.WAIT) return;
+    if (outcome.type === Outcome.PERFORM) {
+      // Holding the key runs the action once; none of this client's repeat.
+      if (key.action === KEY_REPEAT) return;
+      perform({ action: outcome.action, args: outcome.args, blockId }).catch((error) => console.error(error));
+      return;
+    }
+    rex.key(key, blockId, outcome.prefix).catch((error) => console.error(`key ${blockId}:`, error.message));
+  };
+
+  // Text an input method committed goes in as typed, unless a modifier from the
+  // bar is held: then a character is a key, so ctrl and c is ctrl+c.
+  const routeText = (text, blockId) => {
+    if (sticky.held().length && [...text].length === 1) return routeKey(charKey(text), blockId);
+    rex.write(text, blockId).catch((error) => console.error(`write ${blockId}:`, error.message));
+  };
+
+  const drawKeyBar = (held) =>
+    renderKeyBar(keyBar, held, {
+      onKey: (key) => focusedBlockId && routeKey(key, focusedBlockId),
+      onMod: (mod) => sticky.toggle(mod),
+    });
+  drawKeyBar([]);
 
   const createPane = paneFactory({
     ghostty,
@@ -136,6 +206,8 @@ const main = async () => {
       theme: TERMINAL_THEME,
     },
     onFocus: (blockId) => act(() => rex.focusBlock(blockId)),
+    onKey: routeKey,
+    onText: routeText,
   });
 
   const drawControls = (window) => {
@@ -150,6 +222,8 @@ const main = async () => {
       },
       {
         onStep: (direction) => act(() => rex.focusPane(direction)),
+        onSplit: (direction) => perform({ action: PaneAction.SPLIT, args: { direction } }).catch((error) => console.error(error)),
+        onClosePane: () => perform({ action: PaneAction.CLOSE }).catch((error) => console.error(error)),
         onMode: () => {
           paneSetting = PANE_SETTINGS[(PANE_SETTINGS.indexOf(paneSetting) + 1) % PANE_SETTINGS.length];
           keepPaneSetting(paneSetting);
@@ -169,6 +243,7 @@ const main = async () => {
       return mode;
     },
     drawTabs: (view, window) => {
+      focusedBlockId = window?.focused_block_id;
       renderTabs(tabBar, view.windows ?? [], view.active_window_id, {
         onSelect: (windowId) => act(() => rex.focusWindow(windowId)),
         onCreate: () => act(() => rex.newWindow()),
@@ -211,6 +286,7 @@ const main = async () => {
     connect: async () => {
       await rex.connect();
       await rex.attach(rex.sessionId);
+      await loadKeymap();
     },
     onUp: () => {
       setStatus('live', 'up');
@@ -225,6 +301,7 @@ const main = async () => {
   await rex.connect();
   // ?session= picks a session; without it the server chooses.
   await rex.attach(new URLSearchParams(window.location.search).get('session') ?? undefined);
+  await loadKeymap();
 
   window.addEventListener('compositionstart', () => setComposing(true));
   window.addEventListener('compositionend', () => setComposing(false));

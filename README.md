@@ -73,6 +73,30 @@ A block draws at its owner's size, so the page claims the blocks it shows when
 it opens them and again whenever it comes back into focus. A Rex app showing
 the same panes gets them back when it claims them.
 
+`◫` and `⊟` split the focused pane right and down; `×` closes it. The page
+performs Rex's client actions `pane.split` (with `direction` `right`, `left`,
+`down` or `up`) and `pane.close` itself, so key bindings in Rex's configuration
+file work, as do other clients' requests:
+
+```sh
+rex -C <client> do pane.split direction=down   # rex client list names the page
+```
+
+Beneath the configuration file the page binds `ctrl+shift+o` to split right
+and `ctrl+shift+e` to split down. The browser keeps `ctrl+shift+w`, so closing
+has no key of its own.
+
+## Phones
+
+Where the pointer is a finger, a bar under the panes adds the keys a phone's
+keyboard lacks: Esc, Tab and the arrows, and Ctrl and Alt, which hold for the
+next key, from the bar or the keyboard (Ctrl, then `c`, is ctrl+c). A drag
+scrolls; a tap focuses a pane and opens the keyboard.
+
+A phone keyboard names no keys for what it types, so the page sends that text
+to the terminal as typed. A word composed with suggestions arrives when it is
+finished.
+
 ## How the bytes flow
 
 | File | Role |
@@ -184,14 +208,15 @@ failed; the trace path it prints opens with `bombadil browser inspect`.
 
 ## Not done yet
 
-- No reconnect: a dropped control connection leaves the page dead. A pane's
-  stream that drops is reopened.
-- Blocks that are not terminals, such as graphics panes, leave their space empty.
-- No mouse clicks, drags, touch scrolling or selection. The wheel works: a
-  program that asked for mouse reports gets them, a full-screen program
-  without them gets arrow keys, and a shell scrolls the page's scrollback.
-- Rex's client actions (`pane.split`, `pane.close` and the like) are not
-  implemented, so their key bindings do nothing here. Split from Rex or the CLI.
+- Images from the kitty graphics protocol, such as rex-show's, don't draw:
+  ghostty-web has no image support.
+- Blocks that are not terminals (file copy, onboarding, tunnels) leave their
+  space empty.
+- No mouse clicks, drags or selection. The wheel works: a program that asked
+  for mouse reports gets them, a full-screen program without them gets arrow
+  keys, and a shell scrolls the page's scrollback.
+- Key binding modes (`client.mode.enter`) are not implemented; bindings in a
+  mode never run.
 
 Built on [ghostty-web](https://github.com/coder/ghostty-web) (MIT) and
 [Ghostty](https://github.com/ghostty-org/ghostty)'s VT parser.

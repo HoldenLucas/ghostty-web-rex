@@ -2,7 +2,8 @@
 // the block's share of the window. follow.mjs decides which panes exist.
 
 import { FitAddon, Terminal } from './vendor/ghostty-web.js';
-import { heldModsOf, keyOf } from './keys.mjs';
+import { BACKSPACE_KEY, ENTER_KEY } from './keybar.mjs';
+import { heldModsOf, keyOf, leftToBrowser } from './keys.mjs';
 import {
   ALTERNATE_SCREEN_MODES,
   ALTERNATE_SCROLL_MODE,
@@ -18,6 +19,11 @@ import {
 import { TouchGesture, createTouchScroller } from './touch.mjs';
 
 const PERCENT = 100;
+
+// InputEvent.inputType values an input method sends.
+const TEXT_INPUTS = new Set(['insertText', 'insertReplacementText']);
+const LINE_BREAKS = new Set(['insertLineBreak', 'insertParagraph']);
+const DELETE_BACKWARD = 'deleteContentBackward';
 const POINTER_TOUCH = 'touch'; // PointerEvent.pointerType
 
 /**
@@ -27,9 +33,13 @@ const POINTER_TOUCH = 'touch'; // PointerEvent.pointerType
  * @param {object} deps.rex A RexClient attached to the session.
  * @param {object} deps.terminalOptions ghostty-web Terminal options.
  * @param {(blockId: string) => void} deps.onFocus A person picked this pane.
+ * @param {(key: object, blockId: string) => void} deps.onKey A key pressed in
+ *   this pane, as client.key carries it.
+ * @param {(text: string, blockId: string) => void} deps.onText Text an input
+ *   method committed, such as a phone keyboard's, which names no keys.
  * @returns {(blockId: string) => import('./follow.mjs').Pane}
  */
-export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus }) => (blockId) => {
+export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus, onKey, onText }) => (blockId) => {
   const element = document.createElement('div');
   element.className = 'pane';
   container.append(element);
@@ -46,7 +56,28 @@ export const paneFactory = ({ ghostty, container, rex, terminalOptions, onFocus 
   // The browser decides how many cells fit; Rex applies the size once this page
   // owns the block (follow.mjs claims it).
   terminal.onResize(({ cols, rows }) => rex.resize(cols, rows, blockId).catch(report('resize')));
-  terminal.onKey(({ domEvent }) => rex.key(keyOf(domEvent), blockId).catch(report('key')));
+  // ghostty-web asks this before it handles a keydown itself; true cancels the
+  // key. Every key this page sends is cancelled, so none also arrives as input
+  // text below; the clipboard's keys go on, so the browser pastes and copies.
+  terminal.attachCustomKeyEventHandler((event) => {
+    onKey(keyOf(event), blockId);
+    return !leftToBrowser(event);
+  });
+
+  // An input method sends no key for what it types: a phone keyboard reports
+  // keyCode 229, which ghostty-web ignores, then commits text or edits.
+  element.addEventListener(
+    'beforeinput',
+    (event) => {
+      if (TEXT_INPUTS.has(event.inputType) && event.data) onText(event.data, blockId);
+      if (LINE_BREAKS.has(event.inputType)) onKey(ENTER_KEY, blockId);
+      if (event.inputType === DELETE_BACKWARD) onKey(BACKSPACE_KEY, blockId);
+    },
+    true,
+  );
+  // A composition, such as a word with suggestions on, arrives whole at its end.
+  // TODO: send it as it is composed, as Termux does with suggestions off.
+  element.addEventListener('compositionend', (event) => event.data && onText(event.data, blockId), true);
 
   // Bracketed paste is the server's call: it knows whether the program asked for
   // it, so the text travels as one paste event and never as keystrokes.
