@@ -7,6 +7,8 @@
 //
 // Kept apart from the page so it has no idea what a WebSocket is.
 
+import { SplitDirection } from './actions.mjs';
+import { BAR_KEYS, StickyMod } from './keybar.mjs';
 import { PaneStep } from './layout.mjs';
 
 const CREATE_LABEL = '+';
@@ -52,13 +54,18 @@ export const renderTabs = (element, windows, activeWindowId, handlers) => {
 
 const PREVIOUS_LABEL = '‹';
 const NEXT_LABEL = '›';
+// A pane with its new half: beside it, below it.
+const SPLIT_RIGHT_LABEL = '◫';
+const SPLIT_DOWN_LABEL = '⊟';
 
 // The pane controls at the end of the tab bar: which pane of how many when only
-// one shows, and the setting that picks tiled or single.
+// one shows, splitting and closing the focused pane, and the setting that picks
+// tiled or single.
 //
 // @param {HTMLElement} element
 // @param {{setting: string, single: boolean, index: number, count: number}} state
-// @param {{onStep: (direction: string) => void, onMode: () => void}} handlers
+// @param {{onStep: (direction: string) => void, onMode: () => void,
+//   onSplit: (direction: string) => void, onClosePane: () => void}} handlers
 export const renderPaneControls = (element, state, handlers) => {
   const button = (label, title, onclick) => {
     const control = document.createElement('button');
@@ -70,8 +77,13 @@ export const renderPaneControls = (element, state, handlers) => {
   };
 
   const mode = button(state.setting, 'Panes: auto, tiled or single', handlers.onMode);
+  const edit = [
+    button(SPLIT_RIGHT_LABEL, 'Split right', () => handlers.onSplit(SplitDirection.RIGHT)),
+    button(SPLIT_DOWN_LABEL, 'Split down', () => handlers.onSplit(SplitDirection.DOWN)),
+    button(CLOSE_LABEL, 'Close pane', handlers.onClosePane),
+  ];
   if (!state.single || state.count < 2) {
-    element.replaceChildren(mode);
+    element.replaceChildren(...edit, mode);
     return;
   }
 
@@ -83,6 +95,36 @@ export const renderPaneControls = (element, state, handlers) => {
     button(PREVIOUS_LABEL, 'Previous pane', () => handlers.onStep(PaneStep.PREVIOUS)),
     position,
     button(NEXT_LABEL, 'Next pane', () => handlers.onStep(PaneStep.NEXT)),
+    ...edit,
     mode,
   );
+};
+
+const MOD_LABELS = { [StickyMod.CTRL]: 'Ctrl', [StickyMod.ALT]: 'Alt' };
+
+// The key bar (keybar.mjs): modifiers that hold for the next key, then keys.
+// A button that took the focus would close the phone's keyboard, so pressing
+// one never moves it.
+//
+// @param {HTMLElement} element
+// @param {string[]} held The modifiers held now.
+// @param {{onKey: (key: object) => void, onMod: (mod: string) => void}} handlers
+export const renderKeyBar = (element, held, handlers) => {
+  const button = (label, title, onclick) => {
+    const key = document.createElement('button');
+    key.className = 'bar-key';
+    key.textContent = label;
+    key.title = title;
+    key.addEventListener('pointerdown', (event) => event.preventDefault());
+    key.onclick = onclick;
+    return key;
+  };
+
+  const mods = Object.values(StickyMod).map((mod) => {
+    const key = button(MOD_LABELS[mod], `${MOD_LABELS[mod]}, for the next key`, () => handlers.onMod(mod));
+    key.dataset.held = String(held.includes(mod));
+    return key;
+  });
+  const keys = BAR_KEYS.map(({ label, title, key }) => button(label, title, () => handlers.onKey(key)));
+  element.replaceChildren(...mods, ...keys);
 };

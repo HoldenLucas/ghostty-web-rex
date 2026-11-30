@@ -214,6 +214,41 @@
         border: 0;
       }
 
+      /* Keys a phone's keyboard lacks, under the panes; only where the pointer is
+         a finger. */
+      #keybar {
+        display: none;
+        flex: 0 0 auto;
+        gap: 4px;
+        padding: 4px;
+        overflow-x: auto;
+        background: var(--tab-bar);
+        font: 14px/1 system-ui, sans-serif;
+        user-select: none;
+      }
+
+      @media (pointer: coarse) {
+        #keybar {
+          display: flex;
+        }
+      }
+
+      .bar-key {
+        flex: 1 0 auto;
+        min-width: 40px;
+        padding: 10px 6px;
+        border: 0;
+        border-radius: 6px;
+        background: var(--hover);
+        color: var(--foreground);
+        font: inherit;
+      }
+
+      .bar-key[data-held='true'] {
+        background: var(--muted);
+        color: var(--background);
+      }
+
       /* Connection state survives as one dot in the corner. */
       #status {
         position: fixed;
@@ -245,6 +280,7 @@
       <div id="pane-controls"></div>
     </header>
     <div id="terminal"></div>
+    <div id="keybar"></div>
     <div id="status" data-state="busy">loading</div>
     <!-- The Rex server this copy drives. package.nix fills in the host's own
          serverUrl; the value below is the default, the Pi's. -->
