@@ -90,7 +90,7 @@ const fakePane = (blockId) => ({
   dispose() { this.disposed = true; },
 });
 
-const Op = Object.freeze({ VIEW: 'view', FOLLOW: 'follow', DROP: 'drop', FAIL: 'fail', CLAIM: 'claim', MODE: 'mode' });
+const Op = Object.freeze({ VIEW: 'view', FOLLOW: 'follow', DROP: 'drop', FAIL: 'fail', CLAIM: 'claim', MODE: 'mode', REOPEN: 'reopen' });
 
 test('random server and network events keep panes, streams and focus consistent', () =>
   hegel.testAsync(async (tc) => {
@@ -98,7 +98,7 @@ test('random server and network events keep panes, streams and focus consistent'
     const created = [];
     let mode = PaneMode.TILED;
     let keyboardPane;
-    const { follow, claim, panes } = createFollower({
+    const { follow, claim, reopen, panes } = createFollower({
       rex: { ...rex, view: async () => rex.viewResult(), ticket: rex.ticket, screen: rex.screen, resize: rex.resize, ownBlocks: rex.ownBlocks, streamBlock: rex.streamBlock },
       createPane: (blockId) => {
         const pane = fakePane(blockId);
@@ -129,6 +129,13 @@ test('random server and network events keep panes, streams and focus consistent'
         await tick(); // the retry is scheduled, not immediate
       }
       if (op === Op.CLAIM) await claim();
+      // After a reconnect no stream from before can be trusted: one may have
+      // died without closing. Every one is replaced.
+      if (op === Op.REOPEN) {
+        const before = rex.streams.filter(({ closed, ended }) => !closed && !ended);
+        await reopen();
+        assert.ok(before.every(({ closed }) => closed), 'a stream from before the reopen is still open');
+      }
 
       const failing = new Set(rex.failScreen);
       await follow();
