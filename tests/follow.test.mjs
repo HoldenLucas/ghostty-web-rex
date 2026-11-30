@@ -195,3 +195,38 @@ test('a pane that failed to open comes back on its own, with no other event', ()
     await tick();
     assert.ok(panes().has(failing), 'it is drawn after the retry');
   }));
+
+// A retry runs on its own, with nothing to catch what it throws, as when the
+// connection has dropped and every call fails.
+test('a retry that fails leaves no rejection unhandled', async () => {
+  const rex = fakeRex();
+  rex.view = { window_id: 'window:1', focused_block_id: 'block:a', layers: [{ layer_id: 'layer:0', kind: 'tiled', bounds: [0, 0, 1, 1], layout: { rect: [0, 0, 1, 1], block_id: 'block:a', split: null }, blocks: [{ block_id: 'block:a', creator_name: TERMINAL }] }] };
+  let connected = true;
+  const { follow } = createFollower({
+    rex: {
+      ...rex,
+      view: async () => {
+        if (!connected) throw new Error('control not connected');
+        return rex.viewResult();
+      },
+    },
+    createPane: fakePane,
+    drawTabs: () => {},
+    mode: () => PaneMode.TILED,
+    retryMs: RETRY_MS,
+  });
+
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await follow();
+    connected = false;
+    rex.streams[0].end(); // the stream drops with the connection; a retry is scheduled
+    await tick();
+    await tick();
+  } finally {
+    process.off('unhandledRejection', onUnhandled);
+  }
+  assert.deepEqual(unhandled.map((error) => error.message), []);
+});

@@ -83,7 +83,7 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
       .then(() => {
         if (entry.hidden) return;
         hide(blockId);
-        setTimeout(follow, retryMs);
+        retry();
       });
 
     // A stream that ends before its snapshot passes is handled above.
@@ -111,7 +111,7 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
       console.error(`open ${blockId}:`, error.message);
       if (entry.hidden) return;
       hide(blockId);
-      setTimeout(follow, retryMs);
+      retry();
     });
   };
 
@@ -162,6 +162,11 @@ export const createFollower = ({ rex, createPane, drawTabs, mode, retryMs = RETR
     await rex.ownBlocks(arrived).catch((error) => console.error('own:', error.message));
     await Promise.all(arrived.map(open));
   };
+
+  // A retry runs on its own, so nothing else would hear that it failed, as every
+  // follow does while the connection is away; reconnecting follows again.
+  const retry = () =>
+    setTimeout(() => follow().catch((error) => console.error('follow:', error.message)), retryMs);
 
   // One follow at a time: a burst of events must not draw a pane twice.
   const follow = () => {
