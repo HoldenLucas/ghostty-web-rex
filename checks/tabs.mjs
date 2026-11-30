@@ -1,8 +1,8 @@
 // Check the tab operations the page performs: make a window, switch to another
 // one, and close it, following each tab's terminal as the page does.
 //
-//   node check-tabs.mjs              # the server's only session, or a new one
-//   node check-tabs.mjs 'session:x'  # a specific one
+//   node checks/tabs.mjs              # the server's only session, or a new one
+//   node checks/tabs.mjs 'session:x'  # a specific one
 //
 // The window it makes is the one it closes, so the session is left as it was.
 
@@ -10,14 +10,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { RexClient } from './web/rex-client.mjs';
+import { RexClient } from '../web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
 if (!ENDPOINT) throw new Error('set REX_ENDPOINT to your Rex server, such as https://rex-yourhost.ts.net');
 const SETTLE_MS = 2000;
 const COLUMNS = 80;
 const ROWS = 24;
-const VENDOR = fileURLToPath(new URL('./web/vendor/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../web/vendor/', import.meta.url));
 
 for (const file of ['ghostty-web.js', 'ghostty-vt.wasm']) {
   if (!existsSync(VENDOR + file)) throw new Error(`missing ${VENDOR}${file}`);

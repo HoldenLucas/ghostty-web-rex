@@ -2,14 +2,14 @@
 // open, reopening a stream that ended, skipping blocks that are not terminals,
 // sizing reclaimed blocks, and moving the keyboard only when focus moves.
 //
-//   node check-follower.mjs
+//   node checks/follower.mjs
 //
 // No server needed: Rex and the panes are fakes that record what they are asked.
 
 import assert from 'node:assert/strict';
 
-import { createFollower } from './web/follow.mjs';
-import { PaneFocus, PaneMode } from './web/layout.mjs';
+import { createFollower } from '../web/follow.mjs';
+import { PaneFocus, PaneMode } from '../web/layout.mjs';
 
 const TERMINAL = 'com.superlogical.terminal';
 const RETRY_MS = 10;

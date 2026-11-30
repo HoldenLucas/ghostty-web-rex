@@ -1,8 +1,8 @@
 // End-to-end check without a browser: attach to a Rex session, render it with
 // ghostty-web, and compare what the page would show with what Rex reports.
 //
-//   node check-stream.mjs              # the only session on the server
-//   node check-stream.mjs 'session:x'  # a specific one
+//   node checks/stream.mjs              # the only session on the server
+//   node checks/stream.mjs 'session:x'  # a specific one
 //
 // Needs ghostty-web's files in web/vendor (the Nix package installs them):
 //   npm pack ghostty-web && tar xzf ghostty-web-*.tgz
@@ -13,12 +13,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { RexClient } from './web/rex-client.mjs';
+import { RexClient } from '../web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
 if (!ENDPOINT) throw new Error('set REX_ENDPOINT to your Rex server, such as https://rex-yourhost.ts.net');
 const SETTLE_MS = 2500;
-const VENDOR = fileURLToPath(new URL('./web/vendor/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../web/vendor/', import.meta.url));
 
 for (const file of ['ghostty-web.js', 'ghostty-vt.wasm']) {
   if (!existsSync(VENDOR + file)) {

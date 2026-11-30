@@ -1,15 +1,15 @@
 // Check what ghostty-vt says about the OSC messages a full-screen program makes.
 //
-//   node check-osc.mjs
+//   node checks/osc.mjs
 //
 // Runs on the module in web/vendor, no server needed.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { loadGhostty } from './web/ghostty.mjs';
+import { loadGhostty } from '../web/ghostty.mjs';
 
-const WASM = new URL('./web/vendor/ghostty-vt.wasm', import.meta.url);
+const WASM = new URL('../web/vendor/ghostty-vt.wasm', import.meta.url);
 
 // What a prompt asks before drawing: the foreground and background colours, one
 // palette entry, and a state message this build has no use for.

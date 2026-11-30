@@ -1,7 +1,7 @@
 // Check that the page draws a window's panes: each in its own terminal, sized to
 // its share of the window, and only the focused one on a narrow screen.
 //
-//   REX_ENDPOINT=https://rex-yourhost.ts.net node check-panes.mjs
+//   REX_ENDPOINT=https://rex-yourhost.ts.net node checks/panes.mjs
 //
 // Makes its own session and removes it, pass or fail.
 
@@ -9,14 +9,14 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { createFollower } from './web/follow.mjs';
-import { PaneFocus, PaneMode, PaneStep } from './web/layout.mjs';
-import { RexClient } from './web/rex-client.mjs';
+import { createFollower } from '../web/follow.mjs';
+import { PaneFocus, PaneMode, PaneStep } from '../web/layout.mjs';
+import { RexClient } from '../web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
 if (!ENDPOINT) throw new Error('set REX_ENDPOINT to your Rex server, such as https://rex-yourhost.ts.net');
 const SETTLE_MS = 2000;
-const VENDOR = fileURLToPath(new URL('./web/vendor/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../web/vendor/', import.meta.url));
 const SHELL = { block: { flavor: 'com.superlogical.terminal.shell' } };
 
 // The whole window, in cells. A pane gets its rect's share of it.
