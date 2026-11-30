@@ -20,7 +20,8 @@ help home insert page_down page_up arrow_down arrow_left arrow_right arrow_up nu
 numpad_3 numpad_4 numpad_5 numpad_6 numpad_7 numpad_8 numpad_9 numpad_add numpad_backspace numpad_clear
 numpad_clear_entry numpad_comma numpad_decimal numpad_divide numpad_enter numpad_equal numpad_memory_add
 numpad_memory_clear numpad_memory_recall numpad_memory_store numpad_memory_subtract numpad_multiply
-numpad_paren_left numpad_paren_right numpad_subtract numpad_separator escape f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
+numpad_paren_left numpad_paren_right numpad_subtract numpad_separator numpad_up numpad_down numpad_right
+numpad_left numpad_begin numpad_home numpad_end numpad_insert numpad_delete numpad_page_up numpad_page_down escape f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12
 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 fn fn_lock print_screen scroll_lock pause browser_back
 browser_favorites browser_forward browser_home browser_refresh browser_search browser_stop eject launch_app_1
 launch_app_2 launch_mail media_play_pause media_select media_stop media_track_next media_track_previous power sleep
@@ -76,4 +77,14 @@ test('a key that types one character outside the BMP carries it too', () =>
     const codepoint = tc.draw(gs.integers({ minValue: 0x10000, maxValue: 0x10ffff }), 'codepoint');
     const key = String.fromCodePoint(codepoint);
     assert.equal(keyOf({ code: 'KeyA', key, getModifierState: () => false }).text, key);
+  }));
+
+// Android's on-screen keyboards report an empty code, and some keyboards have
+// keys Rex doesn't list, such as Lang1. The server refuses a name outside its
+// list, so those go as unidentified.
+test('the key name is always one Rex lists, or unidentified', () =>
+  hegel.test((tc) => {
+    const code = tc.draw(gs.oneOf(gs.text(), gs.sampledFrom(['', 'Lang1', 'Lang2', 'Unidentified', 'KeyA', 'NumpadEnter'])), 'code');
+    const { key } = keyOf({ code, key: '', getModifierState: () => false });
+    assert.ok(key === 'unidentified' || REX_KEYS.includes(key), `${JSON.stringify(code)} became ${JSON.stringify(key)}`);
   }));

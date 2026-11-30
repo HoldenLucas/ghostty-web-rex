@@ -135,7 +135,10 @@ const targets = extract((state) => {
     // make another, so it stays open.
     closes: all("#tabs .tab:not(:first-child) .tab-close"),
     create: all("#tabs .tab-create"),
-    controls: all("#pane-controls .pane-control"),
+    controls: all('#pane-controls .pane-control:not([title="Close pane"])'),
+    // Closing the last pane would close the first tab; leave one.
+    closePane:
+      state.document.querySelectorAll("#terminal .pane").length > 1 ? all('#pane-controls [title="Close pane"]') : [],
     panes: all("#terminal .pane"),
   };
 });
@@ -156,6 +159,7 @@ export const explore = weighted([
   [6, clickAll((t) => t.create)],
   [2, clickAll((t) => t.closes)],
   [10, clickAll((t) => t.controls)],
+  [2, clickAll((t) => t.closePane)],
   [10, clickAll((t) => t.panes)],
   [10, scrollPanes],
   // While the page loads there is nothing else to do.
