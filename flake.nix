@@ -61,7 +61,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           themed = pkgs.callPackage ./package.nix {
-            # Keep in step with THEME_OVERRIDE in check-theme.mjs.
+            # Keep in step with THEME_OVERRIDE in checks/theme.mjs.
             theme = {
               background = "#1e1e2e";
               red = "#f38ba8";
@@ -77,7 +77,7 @@
         in
         {
           theme = pkgs.runCommand "check-theme" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
-            THEME_DIR=${themed} node ${./check-theme.mjs}
+            THEME_DIR=${themed} node ${./checks/theme.mjs}
             touch $out
           '';
 

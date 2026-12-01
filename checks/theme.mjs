@@ -1,6 +1,6 @@
 // Check that a package built with a theme draws in it.
 //
-//   THEME_DIR=$(nix build .#checks.x86_64-linux.theme ...) node check-theme.mjs
+//   THEME_DIR=$(nix build .#checks.x86_64-linux.theme ...) node checks/theme.mjs
 //
 // Run by `nix flake check`, which builds the page with THEME_OVERRIDE below.
 

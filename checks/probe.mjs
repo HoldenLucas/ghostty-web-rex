@@ -1,7 +1,7 @@
 // Prove a Rex server can feed a browser terminal: control WebSocket, then a
 // terminal data stream. Run against a session that has a shell in it:
 //
-//   node probe.mjs 'session:<uuid>' > stream.bin
+//   node checks/probe.mjs 'session:<uuid>' > stream.bin
 //
 // The stream should start with Ghostty's binary snapshot and then carry the
 // program's raw VT output. The protocol is documented by the server itself at
@@ -15,7 +15,7 @@
 // ghostty_snapshot_decoder_*.
 
 import { writeFileSync } from 'node:fs';
-import { snapshotLength } from './web/snapshot.mjs';
+import { snapshotLength } from '../web/snapshot.mjs';
 
 const [sessionId] = process.argv.slice(2);
 const base = process.env.REX_ENDPOINT;

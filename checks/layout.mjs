@@ -1,12 +1,12 @@
 // Check which panes the page draws for a window, and where.
 //
-//   node check-layout.mjs
+//   node checks/layout.mjs
 //
 // No server needed: windows are random split trees in session.view's shape.
 
 import assert from 'node:assert/strict';
 
-import { FULL_RECT, PaneMode, TILED_MIN_WIDTH_PX, modeFor, panesOf } from './web/layout.mjs';
+import { FULL_RECT, PaneMode, TILED_MIN_WIDTH_PX, modeFor, panesOf } from '../web/layout.mjs';
 
 const RUNS = 500;
 const MAX_DEPTH = 5;

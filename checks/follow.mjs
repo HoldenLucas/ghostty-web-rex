@@ -1,23 +1,23 @@
 // Check what the page does when the last tab closes: its pane must go with it,
 // not stay behind showing a shell that no longer exists.
 //
-//   node check-follow.mjs              # a session this check makes and removes
-//   node check-follow.mjs 'session:x'  # a specific one, left as it was
+//   node checks/follow.mjs              # a session this check makes and removes
+//   node checks/follow.mjs 'session:x'  # a specific one, left as it was
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { createFollower } from './web/follow.mjs';
-import { PaneMode } from './web/layout.mjs';
-import { RexClient } from './web/rex-client.mjs';
+import { createFollower } from '../web/follow.mjs';
+import { PaneMode } from '../web/layout.mjs';
+import { RexClient } from '../web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
 if (!ENDPOINT) throw new Error('set REX_ENDPOINT to your Rex server, such as https://rex-yourhost.ts.net');
 const SETTLE_MS = 2000;
 const COLUMNS = 80;
 const ROWS = 24;
-const VENDOR = fileURLToPath(new URL('./web/vendor/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../web/vendor/', import.meta.url));
 
 for (const file of ['ghostty-web.js', 'ghostty-vt.wasm']) {
   if (!existsSync(VENDOR + file)) throw new Error(`missing ${VENDOR}${file}`);

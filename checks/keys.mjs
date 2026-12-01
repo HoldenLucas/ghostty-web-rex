@@ -1,10 +1,10 @@
-// Self-check for web/keys.mjs: node check-keys.mjs
+// Self-check for web/keys.mjs: node checks/keys.mjs
 //
 // The mapping is the whole input path: a wrong name or an unmarked modifier
 // turns Ctrl+C into a plain c or a key the server cannot name.
 
 import assert from 'node:assert/strict';
-import { keyOf, setComposing } from './web/keys.mjs';
+import { keyOf, setComposing } from '../web/keys.mjs';
 
 const event = (overrides) => ({
   code: 'KeyA',

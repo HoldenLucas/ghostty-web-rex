@@ -1,7 +1,7 @@
 // Check that a new tab shows its shell's first prompt over a slow link, where
 // the prompt can be printed between reading the screen and opening the stream.
 //
-//   REX_ENDPOINT=https://rex-yourhost.ts.net node check-latency.mjs
+//   REX_ENDPOINT=https://rex-yourhost.ts.net node checks/latency.mjs
 //
 // Makes its own session and removes it, pass or fail.
 
@@ -9,13 +9,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { createFollower } from './web/follow.mjs';
-import { PaneMode } from './web/layout.mjs';
-import { RexClient } from './web/rex-client.mjs';
+import { createFollower } from '../web/follow.mjs';
+import { PaneMode } from '../web/layout.mjs';
+import { RexClient } from '../web/rex-client.mjs';
 
 const ENDPOINT = process.env.REX_ENDPOINT;
 if (!ENDPOINT) throw new Error('set REX_ENDPOINT to your Rex server, such as https://rex-yourhost.ts.net');
-const VENDOR = fileURLToPath(new URL('./web/vendor/', import.meta.url));
+const VENDOR = fileURLToPath(new URL('../web/vendor/', import.meta.url));
 const SHELL = { block: { flavor: 'com.superlogical.terminal.shell' } };
 const COLUMNS = 80;
 const ROWS = 24;

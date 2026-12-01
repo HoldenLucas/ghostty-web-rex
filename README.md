@@ -174,22 +174,22 @@ services.ghostty-web-rex.theme = {
 ## Checks
 
 ```sh
-node check-apc.mjs      # stream framing, no server needed
-node check-keys.mjs     # key mapping, no server needed
-node check-osc.mjs      # palette handling, no server needed
-node check-layout.mjs   # which panes draw where, no server needed
-node check-follower.mjs # retries, reclaiming, keyboard focus, no server needed
-node check-wheel.mjs    # where the mouse wheel goes and how far, no server needed
-nix flake check         # the theme option and the Hegel tests, no server needed
-npm install && npm test # the Hegel property tests in tests/, no server needed
-node check-tabs.mjs     # live: the tab bar matches the session
-node check-follow.mjs   # live: closing the last tab disposes its pane
-node check-panes.mjs    # live: panes, their sizes, single mode
-node check-latency.mjs  # live: a new tab's first prompt over a slow link
-REX_ENDPOINT=https://rex-yourhost.example.ts.net node check-stream.mjs
+node checks/apc.mjs      # stream framing, no server needed
+node checks/keys.mjs     # key mapping, no server needed
+node checks/osc.mjs      # palette handling, no server needed
+node checks/layout.mjs   # which panes draw where, no server needed
+node checks/follower.mjs # retries, reclaiming, keyboard focus, no server needed
+node checks/wheel.mjs    # where the mouse wheel goes and how far, no server needed
+nix flake check          # the theme option and the Hegel tests, no server needed
+npm install && npm test  # the Hegel property tests in tests/, no server needed
+node checks/tabs.mjs     # live: the tab bar matches the session
+node checks/follow.mjs   # live: closing the last tab disposes its pane
+node checks/panes.mjs    # live: panes, their sizes, single mode
+node checks/latency.mjs  # live: a new tab's first prompt over a slow link
+REX_ENDPOINT=https://rex-yourhost.example.ts.net node checks/stream.mjs
 ```
 
-The live ones need a server in `REX_ENDPOINT`. `check-stream.mjs` also needs
+The live ones need a server in `REX_ENDPOINT`. `checks/stream.mjs` also needs
 ghostty-web's files, which the Nix package installs:
 
 ```sh

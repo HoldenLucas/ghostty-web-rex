@@ -1,7 +1,7 @@
 // Check where the mouse wheel goes and how far: to the program as mouse
 // reports, to a full-screen program as arrow keys, or to the page's scrollback.
 //
-//   node check-wheel.mjs
+//   node checks/wheel.mjs
 //
 // No server needed.
 
@@ -16,7 +16,7 @@ import {
   createWheelStepper,
   wheelPayload,
   wheelRoute,
-} from './web/wheel.mjs';
+} from '../web/wheel.mjs';
 
 const CELL_HEIGHT_PX = 18;
 const ROWS = 30;

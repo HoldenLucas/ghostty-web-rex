@@ -1,10 +1,10 @@
-// Self-check for web/rex-apc.mjs: node check-apc.mjs
+// Self-check for web/rex-apc.mjs: node checks/apc.mjs
 //
 // The cases that break a stream filter are a message split across chunks, a
 // program printing a look-alike APC, and an APC that never ends.
 
 import assert from 'node:assert/strict';
-import { createRexStream } from './web/rex-apc.mjs';
+import { createRexStream } from '../web/rex-apc.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
